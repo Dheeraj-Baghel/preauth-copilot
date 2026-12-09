@@ -1,0 +1,12 @@
+# Design decisions
+
+| # | Decision | Why | Cost |
+|---|---|---|---|
+| 1 | The model reads documents; code does all arithmetic and rule checks | Rupee amounts must be exact and repeatable, and a reviewer must be able to trace them | Rules have to be written and tested by hand |
+| 2 | Every extracted value must match text found on the page by a separate OCR pass | Catches misreads and invented values | Two readers to run and reconcile |
+| 3 | The model never rejects; it recommends approve, partial or query | A wrong refusal harms a patient, and repudiation needs human sign-off | Fewer cases are fully automatic |
+| 4 | Green-lane auto-approval is a setting, off by default | An insurer would widen automation gradually | One extra click per clean case |
+| 5 | Jobs are rows in Postgres, not a separate queue service | One less service to run at this scale | Would move to a workflow engine at high volume |
+| 6 | Hosted model behind a small interface, OCR on CPU | Runs on free tiers; the model can be swapped for a self-hosted one | Free-tier rate limits; demo cases are pre-processed |
+| 7 | Policies are converted to structured rules once and confirmed by a person | Cases then run against verified rules, not a fresh reading each time | A setup step for each new policy |
+| 8 | Synthetic data only | No privacy risk, and correct answers are known exactly | Accuracy on real documents is untested |
