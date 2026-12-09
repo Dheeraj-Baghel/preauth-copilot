@@ -86,27 +86,38 @@ curl -X POST http://127.0.0.1:8000/cases -H 'X-Dev-User: desk@example.test' \
 | `GET /cases/{id}/audit` | Who did what, in order | Staff |
 | `GET /policies`, `GET /policies/{id}` | Policy products and their structured rules | Staff |
 | `POST /policies/{id}/verify` | Confirm the rules match the wording | Supervisor, admin |
+| `PATCH /fields/{id}` | Correct a read value; the checks run again | Medical officer, supervisor |
 
 There is no reject action. A refusal is referred to the Claims Review Committee.
 
-### Try document reading (synthetic data only)
+### Try reading and the four checks (synthetic data only)
 
-Install Poppler (`pdftoppm`) and Tesseract on the worker host. Set the Gemini key in the
-ignored project environment file. Start the worker from the backend directory with:
+Install Poppler (`pdftoppm`) and Tesseract on the worker host and set the Gemini key in the
+ignored `.env` file. Seed the member records and confirmed policies, then start the worker
+from the backend directory with reading switched on:
 
 ```sh
-SYNTHETIC_VISION_ENABLED=true GEMINI_MODEL=gemini-3.1-flash-lite uv run --locked python -m preauth_backend.cli worker
+uv run python -m preauth_backend.cli seed --verify-policies
+SYNTHETIC_VISION_ENABLED=true uv run --locked python -m preauth_backend.cli worker
 ```
 
-Upload a **new synthetic** case using the API above. The worker renders pages with Poppler,
-gets independent word boxes from Tesseract, and asks Gemini for candidate fields and rows.
-The case detail endpoint returns review flags, page numbers, pixel-space evidence boxes and
-bill reconciliation. `AUTO` means the proposed text matched independent OCR, not that the
-claim was approved. An unavailable model or unmatched text is a manual-review outcome.
-Production authentication and handling of real patient data are out of scope for this demo.
+Upload a **synthetic** case with `POST /cases`, and its discharge documents later with
+`POST /cases/{id}/submissions`. For each submission the worker:
 
-See [the reading evaluation](evals/README.md) for a reproducible three-document smoke test.
-It does not change the regular database or require a cloud deployment.
+1. renders the pages, reads word positions with Tesseract and asks Gemini for the fields and
+   bill rows;
+2. keeps a value only where both readers agree on the same characters in the same place;
+3. builds the claim facts, taking cover details from the insurer's member record;
+4. runs the four checks in code and saves each check, each deduction (code, amount, bill
+   lines, policy clause, where on the page), the lane and a draft reply.
+
+`GET /cases/{id}` returns all of it. If a needed value could not be confirmed, no amount is
+proposed: the case is red and lists what to confirm. A reviewer corrects a value with
+`PATCH /fields/{id}`, which runs the checks again. Nothing is approved, refused or sent by
+the software.
+
+Hosted reading sends page images to Google, so it is off by default and is for synthetic
+documents only. See [evals](evals/README.md) for how it is measured and what it gets wrong.
 
 ## Roadmap
 
@@ -114,7 +125,7 @@ It does not change the regular database or require a cloud deployment.
 - [x] Phase 1: verified rules and synthetic data
 - [x] Phase 2: database, API, job queue and worker
 - [x] Phase 3: document-reading MVP and synthetic smoke test
-- [ ] Phase 4: the four checks and lane routing
+- [x] Phase 4: the four checks, lane routing, draft reply, reviewer corrections
 - [ ] Phase 5: web app
 - [ ] Phase 6: security, monitoring, accuracy tests in CI
 - [ ] Phase 7: deployment

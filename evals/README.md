@@ -1,22 +1,58 @@
-# Document-reading evaluation
+# Evaluation
 
-The live smoke test uploads three **bundled synthetic** documents through the API and runs the real worker in a temporary SQLite database: a clean pre-auth form (PA-001), a discharge bill with a deliberately wrong total (PA-027), and a degraded handwriting-style note (PA-005). It compares selected grounded fields and exact bill rows with the committed answer keys. It reports counts, timings and review flags, not the key or document contents.
+Three layers, from exact to live.
 
-Run from the backend directory shown below. Install Poppler and Tesseract on the **worker host** (Homebrew or the Linux package manager). Add the key to your ignored project environment file, not to GitHub or terminal history. This sends synthetic page images to Google; do not submit real patient data.
+## 1. The rules, exactly (offline, in CI)
+
+`backend/tests/test_engine.py` replays all 50 synthetic cases at both stages (100 answer
+keys) through the rule engine and requires identical eligibility, warnings, deductions,
+amounts and lane. `backend/tests/test_checks.py` goes one step earlier: it loads each case
+as if every page had been read correctly, in the printed wording, and requires the saved
+lane, amount and deductions to equal the answer key. Both pass.
+
+What this shows: the wiring from read values to rupees is right for these policies. What it
+does not show: that the rules match a real insurer's contract. The engine is the same code
+that produced the answer keys.
+
+## 2. End to end with the hosted model (live, manual)
 
 ```sh
-cd /Users/dheeraj/Documents/Designer/first/preauth-copilot/backend
-SYNTHETIC_VISION_ENABLED=true GEMINI_MODEL=gemini-3.1-flash-lite uv run --locked python ../evals/reading_smoke.py
+cd backend
+SYNTHETIC_VISION_ENABLED=true uv run --locked python ../evals/case_eval.py PA-001 PA-007 --verbose
 ```
 
-This is a three-page diagnostic, not an accuracy estimate across the 50-case dataset or evidence of handwriting accuracy on real records. The note uses a script-style font. A service error means extraction was not evaluated on that page. The offline backend tests use mocked vision responses and do not require a key or call Google.
+Uploads the clean PDFs of a case as a hospital would (pre-authorisation, then discharge),
+reads them with Gemini and Tesseract, runs the checks and compares lane and amount with the
+answer key. Model answers are cached under `backend/var/vision_cache`, so repeat runs cost no
+quota. `--degraded` uses the photographed-looking pages instead.
 
-## Recorded smoke run (9 December 2026)
+### Recorded run, 9 December 2026 (`gemini-flash-lite-latest`, clean PDFs)
 
-| Fixture | Result | Local end-to-end time |
-| --- | --- | ---: |
-| PA-001, clean pre-auth | 3/3 selected identity fields matched the answer key and had independent OCR evidence. The estimate matched its extracted rows. | 17.07 s |
-| PA-027, clean discharge bill | 15/15 rows matched by description, quantity, rate, and amount. The stated ₹63,170.00 did not match the ₹60,700.00 line sum, as intended. | 8.17 s |
-| PA-005, degraded handwriting-style note | Seven candidates required manual review; none was automatically corroborated. | 2.30 s |
+| Set | Stages | Same lane and amount as the answer key | Held for a person, no amount | Wrong amount or lane |
+|---|---:|---:|---:|---:|
+| Six sample cases, used while building the matcher | 12 | 10 | 2 | 0 |
+| Four cases not looked at before the run (PA-012, 017, 030, 041) | 8 | 5 | 3 | 0 |
 
-The worker checks at most 10 pages per submission in this demo and reports omitted pages. It preserves the source page orientation; deskew and perspective correction have not been implemented. A reconciliation match is an arithmetic check, not proof that the bill is complete or payable.
+Every stage that produced an amount produced the answer key's amount to the paise, including
+a case with eleven deductions (PA-007) and the deliberate totals mismatch (PA-027). The five
+held stages were all the same kind of event: the two readers disagreed on one value, so the
+rules did not run.
+
+- The model read a surname with an extra letter (PA-001).
+- OCR read the final `Q` of a policy number as `0` (PA-005, PA-030).
+- One estimate row could not be matched to a printed line (PA-012).
+
+In each, a reviewer confirming that one value would let the checks run.
+
+Limits of this result: 20 stages of 10 cases, clean typed PDFs only, one run. The matcher's
+OCR-confidence floor was chosen while looking at the first six cases. Degraded scans and the
+handwriting-style notes have not been run through the full pipeline, and nothing here says
+anything about real hospital documents. The hosted model was also unreliable on the day:
+one model timed out for minutes and returned quota errors, which is why a fallback model
+and a cache were added.
+
+## 3. Reading only (live, manual)
+
+`reading_smoke.py` is the earlier three-page reading check from Phase 3.
+
+All live runs send synthetic page images to Google. Do not use real patient data.

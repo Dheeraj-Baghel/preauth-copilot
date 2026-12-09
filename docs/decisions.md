@@ -13,3 +13,9 @@
 | 9 | Money is stored as whole paise and sent as decimal strings | Floating point cannot hold rupee amounts exactly | Conversion at the edges of the API |
 | 10 | A reviewer can decide before the machine has finished, or after it failed | The deadline belongs to the person; the software must never block them | The pipeline has to check it is not overwriting a decision |
 | 11 | A query to the hospital does not move the deadline | No rule was found that allows a pause | Less time left after a slow reply |
+| 12 | The model only reads; the clinical and fraud warnings are code too | A drug table and a date test give the same answer every time and can be tested against answer keys | Catches only patterns that were written down |
+| 13 | A value is trusted only when the model and OCR independently read the same characters in the same place | One reader's mistake (the model once read a surname with an extra letter) is caught by the other | More values go to a person, especially on poor scans |
+| 14 | If a needed fact is unconfirmed, the rules do not run at all | A recommended amount built on a guess looks as trustworthy as a real one | The reviewer must confirm a value before seeing an amount |
+| 15 | Cover facts come from the insurer's member record, not the hospital's form | The hospital is not the source of truth for the policy | Needs the member record to exist |
+| 16 | The rule engine is the same code that produced the answer keys | One definition of the rules; tests replay all 100 stage answers | Agreement shows the wiring is right, not that the rules match a real contract |
+| 17 | Automatic approval of green cases is not built | Reading accuracy has only been measured on a handful of clean synthetic cases | Every case needs at least one click |

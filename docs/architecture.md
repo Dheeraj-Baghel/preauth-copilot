@@ -22,7 +22,7 @@ flowchart TD
         R3 --> R4[4 Verify against the page]
         R4 --> G1[Check 1: documents + clock]
         G1 --> G2[Check 2: eligibility - code]
-        G2 --> G3[Check 3: clinical + fraud warnings - Gemini]
+        G2 --> G3[Check 3: clinical + fraud warnings - code]
         G3 --> G4[Check 4: deductions - code]
         G4 --> LANE[Lane: green / amber / red + draft reply]
     end
@@ -35,22 +35,29 @@ flowchart TD
 ## How a case flows
 
 1. **Upload.** The API stores the files, records the time received and queues a job.
-2. **Read.** The worker turns PDFs into page images, straightens them, and runs OCR that keeps
-   each word's position. Gemini extracts structured fields. Each field must match text found on
-   the page; bill lines must add up to the bill total. Anything that fails is marked for a
-   human.
-3. **Four checks.**
-   - *Documents and clock*: required documents for the stage; timestamps for the deadline.
-   - *Eligibility*: policy active, cover left, waiting periods. Plain code.
-   - *Clinical and fraud warnings*: does treatment fit the diagnosis, signs of an undisclosed
-     illness, tariff variance, duplicates. Gemini raises warnings with citations; it does not
-     decide.
-   - *Deductions*: non-payable items, proportionate room rent, sub-limits, co-pay. Plain code.
-     Each deduction carries a code, an amount, its source on the page and the policy clause.
-4. **Lane.** Green (clean, one click), amber (standard deductions, quick review) or red (needs
-   a careful look). The AI never rejects a claim.
-5. **Decision.** A medical officer approves, edits or queries. Every action goes to the audit
-   log.
+2. **Read.** The worker turns PDFs into page images and runs OCR that keeps each word's
+   position. Gemini proposes the fields and bill rows. A value is used only if OCR read the
+   same characters at the same place (under the right heading, or on the same printed row).
+   Anything else is marked for a person. Bill section headings and service dates are taken
+   from OCR alone.
+3. **Facts.** The read values are turned into the facts the rules need. Cover facts (dates,
+   declared conditions, amount already used) come from the insurer's own member record, never
+   from the hospital's form. If a needed fact is not confirmed, the rules are not run: the
+   case goes to the red lane with the list of what to confirm.
+4. **Four checks**, all plain code:
+   - *Documents and totals*: required documents for the stage; do the lines add up.
+   - *Eligibility*: policy active, waiting periods, exclusions, network, identity.
+   - *Warnings*: procedure does not fit the diagnosis, a medicine in the admission note that
+     points to an undeclared long-standing condition, tariff above the agreed package,
+     duplicate bill lines. Warnings are for a person to check; they never change the amount.
+   - *Deductions*: non-payable items, room rent, proportionate deduction, sub-limits, co-pay.
+     Each deduction carries a code, an amount, the bill lines and the policy clause.
+5. **Lane.** Green (clean, one click), amber (standard deductions, quick review) or red (needs
+   a careful look). Nothing is approved or refused by the software.
+6. **Decision.** A medical officer corrects any value, which re-runs the checks, then
+   approves, queries or refers. Every action goes to the audit log.
+
+The language model's only job is reading. It does no arithmetic and applies no rule.
 
 ## Two stages
 
