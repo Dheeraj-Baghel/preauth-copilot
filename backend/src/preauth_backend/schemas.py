@@ -1,0 +1,189 @@
+"""Shapes of API requests and responses. Rupee amounts travel as decimal strings
+("115000.00") so no precision is lost in JSON."""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated, Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .models import (
+    CheckStatus,
+    DecisionAction,
+    FieldStatus,
+    Lane,
+    Role,
+    Stage,
+    SubmissionStatus,
+)
+
+Money = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
+
+
+class Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UserOut(Out):
+    id: uuid.UUID
+    email: str
+    name: str
+    role: Role
+
+
+class PolicyOut(Out):
+    id: str
+    insurer: str
+    product: str
+    rules_verified_at: datetime | None
+
+
+class PolicyDetail(PolicyOut):
+    rules: dict
+
+
+class FieldOut(Out):
+    id: uuid.UUID
+    name: str
+    value: str | None
+    page: int | None
+    bbox: list | None
+    confidence: float | None
+    status: FieldStatus
+    corrected_value: str | None
+
+
+class DocumentOut(Out):
+    id: uuid.UUID
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    doc_type: str | None
+    page_count: int | None
+    created_at: datetime
+
+
+class DocumentDetail(DocumentOut):
+    fields: list[FieldOut]
+
+
+class BillLineOut(Out):
+    id: uuid.UUID
+    document_id: uuid.UUID
+    page: int | None
+    line_ref: str
+    service_date: date | None
+    category: str | None
+    particulars: str
+    quantity: float | None
+    rate_inr: Decimal | None
+    amount_inr: Decimal
+    bbox: list | None
+    confidence: float | None
+
+
+class CheckOut(Out):
+    id: uuid.UUID
+    gate: int
+    code: str
+    status: CheckStatus
+    detail: str | None
+    policy_clause: str | None
+    evidence: dict | None
+
+
+class DeductionOut(Out):
+    id: uuid.UUID
+    code: str
+    amount_inr: Decimal
+    bill_line_refs: list | None
+    policy_clause: str | None
+    calculation: str | None
+    evidence: dict | None
+
+
+class DecisionOut(Out):
+    id: uuid.UUID
+    submission_id: uuid.UUID
+    action: DecisionAction
+    approved_amount_inr: Decimal | None
+    note: str | None
+    decided_by: uuid.UUID
+    created_at: datetime
+
+
+class DecisionIn(BaseModel):
+    action: DecisionAction
+    approved_amount_inr: Money | None = None
+    note: str | None = Field(default=None, max_length=4000)
+
+    @model_validator(mode="after")
+    def consistent(self) -> Self:
+        if self.action is DecisionAction.APPROVE:
+            if self.approved_amount_inr is None:
+                raise ValueError("approved_amount_inr is required to approve")
+        else:
+            if self.approved_amount_inr is not None:
+                raise ValueError("approved_amount_inr is only allowed when approving")
+            if not (self.note or "").strip():
+                raise ValueError("a note is required for a query or a referral")
+        return self
+
+
+class SubmissionOut(Out):
+    id: uuid.UUID
+    case_id: uuid.UUID
+    stage: Stage
+    status: SubmissionStatus
+    received_at: datetime
+    deadline_at: datetime
+    lane: Lane | None
+    recommended_amount_inr: Decimal | None
+    processed_at: datetime | None
+
+
+class SubmissionDetail(SubmissionOut):
+    summary: dict | None
+    documents: list[DocumentDetail]
+    bill_lines: list[BillLineOut]
+    checks: list[CheckOut]
+    deductions: list[DeductionOut]
+    decisions: list[DecisionOut]
+
+
+class InboxItem(SubmissionOut):
+    case_ref: str
+    patient_name: str | None
+    hospital_id: str | None
+    policy_id: str | None
+    document_count: int
+    seconds_to_deadline: int
+
+
+class Inbox(BaseModel):
+    total: int
+    items: list[InboxItem]
+
+
+class CaseOut(Out):
+    id: uuid.UUID
+    ref: str
+    policy_id: str | None
+    policy_number: str | None
+    member_id: str | None
+    patient_name: str | None
+    hospital_id: str | None
+    created_at: datetime
+    submissions: list[SubmissionDetail]
+
+
+class AuditEventOut(Out):
+    id: int
+    at: datetime
+    actor_id: uuid.UUID | None
+    action: str
+    entity_type: str
+    entity_id: str
+    detail: dict | None
