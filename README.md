@@ -146,6 +146,9 @@ calls the hosted model. The screens are described in [frontend/README.md](fronte
 
 ## Deployment
 
+Live demo: https://preauth-copilot.vercel.app (backend: https://preauth-copilot-api.onrender.com).
+The backend sleeps when idle; the first page after a quiet spell can take about a minute.
+
 | Part | Where | Notes |
 |---|---|---|
 | Database and uploaded files | Supabase Postgres | Files are kept as rows, because the backend host has no lasting disk |
@@ -168,4 +171,4 @@ The deployed demo signs people in by role with signed, expiring tokens and no pa
 - [x] Phase 4: the four checks, lane routing, draft reply, reviewer corrections
 - [x] Phase 5: web app (inbox, case review, policies, dashboard)
 - [x] Phase 6: token sign-in on the API, security headers, structured logs, model-call log, reading check in CI (web sign-in screen still to connect)
-- [ ] Phase 7: deployment (packaged; waiting for account keys)
+- [x] Phase 7: deployment
