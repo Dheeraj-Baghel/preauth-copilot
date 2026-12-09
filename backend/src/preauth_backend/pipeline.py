@@ -11,12 +11,15 @@ from time import monotonic
 from pypdf import PdfReader
 from sqlalchemy.orm import Session
 
-from . import audit, extraction, reading
+from . import audit, checks, extraction, reading
 from .config import get_settings
 from .models import Document, Submission, SubmissionStatus, utcnow
+from .reference import get_reference
 from .storage import Storage
 
 PROCESS_SUBMISSION = "process_submission"
+RECHECK_SUBMISSION = "recheck_submission"
+FINAL = (SubmissionStatus.APPROVED, SubmissionStatus.REFERRED)
 IN_PROGRESS = (SubmissionStatus.RECEIVED, SubmissionStatus.PROCESSING)
 
 
@@ -39,6 +42,7 @@ def process_submission(session: Session, storage: Storage, payload: dict) -> Non
 
     settings = get_settings()
     vision = settings.synthetic_vision_enabled
+    sections = get_reference(settings.reference_dir).bill_sections if vision else None
     unreadable = []
     pages = 0
     counts = {}
@@ -57,7 +61,7 @@ def process_submission(session: Session, storage: Storage, payload: dict) -> Non
         for number in range(1, count + 1):
             if len(results) >= reading.MAX_PAGES or monotonic() - started > 240:
                 break
-            result = extraction.read_page(document, data, number, settings, blocked)
+            result = extraction.read_page(document, data, number, settings, blocked, sections)
             results.append(result)
             for reason in result.issues:
                 if reason in {"missing_gemini_key", "invalid_gemini_model"} or reason.startswith(
@@ -91,6 +95,11 @@ def process_submission(session: Session, storage: Storage, payload: dict) -> Non
             "pages_not_attempted": omitted,
             "human_review_required": True,
         }
+        checks.run(session, submission, get_reference(settings.reference_dir))
+        submission.summary = {
+            **submission.summary,
+            "steps": ["inspect_documents", "read_documents", "run_checks"],
+        }
     submission.status = SubmissionStatus.READY_FOR_REVIEW
     submission.processed_at = utcnow()
     audit.record(
@@ -119,8 +128,21 @@ def submission_failed(session: Session, payload: dict, error: str) -> None:
     )
 
 
+def recheck_submission(session: Session, storage: Storage, payload: dict) -> None:
+    """Run the checks again on what is already read, after a person corrected a value."""
+    submission = session.get(Submission, uuid.UUID(payload["submission_id"]), with_for_update=True)
+    if submission is None or submission.status in (*FINAL, *IN_PROGRESS):
+        return  # decided, or being read again from scratch anyway
+    if "reading" not in (submission.summary or {}):
+        return
+    checks.run(session, submission, get_reference(get_settings().reference_dir))
+
+
 Handler = Callable[[Session, Storage, dict], None]
-HANDLERS: dict[str, Handler] = {PROCESS_SUBMISSION: process_submission}
+HANDLERS: dict[str, Handler] = {
+    PROCESS_SUBMISSION: process_submission,
+    RECHECK_SUBMISSION: recheck_submission,
+}
 ON_FINAL_FAILURE: dict[str, Callable[[Session, dict, str], None]] = {
     PROCESS_SUBMISSION: submission_failed
 }

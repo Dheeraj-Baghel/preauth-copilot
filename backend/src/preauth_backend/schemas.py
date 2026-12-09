@@ -54,6 +54,10 @@ class FieldOut(Out):
     corrected_value: str | None
 
 
+class FieldCorrection(BaseModel):
+    value: str = Field(min_length=1, max_length=500)
+
+
 class DocumentOut(Out):
     id: uuid.UUID
     filename: str

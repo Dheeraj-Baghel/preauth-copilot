@@ -17,11 +17,12 @@ from fastapi import (
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from .. import cases
+from .. import audit, cases, jobs
 from ..auth import REVIEWERS, STAFF, UPLOADERS, require
 from ..models import (
     AuditEvent,
     Document,
+    ExtractedField,
     Lane,
     Policy,
     Stage,
@@ -30,11 +31,14 @@ from ..models import (
     User,
     utcnow,
 )
+from ..pipeline import RECHECK_SUBMISSION
 from ..schemas import (
     AuditEventOut,
     CaseOut,
     DecisionIn,
     DecisionOut,
+    FieldCorrection,
+    FieldOut,
     Inbox,
     InboxItem,
     SubmissionOut,
@@ -196,3 +200,38 @@ def read_document_file(document_id: uuid.UUID, session: SessionDep, storage: Sto
 def decide(submission: LockedSubmissionDep, data: DecisionIn, session: SessionDep, user: Reviewer):
     """Record a reviewer's decision: approve an amount, query the hospital, or refer."""
     return cases.decide(session, submission, data, user)
+
+
+@router.patch("/fields/{field_id}", response_model=FieldOut)
+def correct_field(field_id: uuid.UUID, data: FieldCorrection, session: SessionDep, user: Reviewer):
+    """A reviewer corrects a value the reader got wrong or could not confirm.
+
+    The original reading is kept. The checks are run again with the corrected value.
+    """
+    item = session.get(ExtractedField, field_id)
+    if item is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Field not found")
+    document = session.get(Document, item.document_id)
+    submission = session.get(Submission, document.submission_id, with_for_update=True)
+    if submission.status in cases.FINAL:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This submission is already decided")
+    before = item.corrected_value if item.corrected_by else item.value
+    item.corrected_value = data.value.strip()
+    item.corrected_by = user.id
+    item.corrected_at = utcnow()
+    audit.record(
+        session,
+        "field.corrected",
+        "field",
+        item.id,
+        case_id=submission.case_id,
+        actor=user,
+        detail={
+            "name": item.name,
+            "read_status": item.status.value,
+            "changed": before != item.corrected_value,
+        },
+    )
+    jobs.enqueue(session, RECHECK_SUBMISSION, {"submission_id": str(submission.id)})
+    session.flush()
+    return item
