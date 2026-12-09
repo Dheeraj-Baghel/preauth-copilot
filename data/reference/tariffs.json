@@ -1,0 +1,269 @@
+{
+  "note": "Synthetic agreed tariffs; not market quotes. Policy clause 6.3 defines package scope and tolerance.",
+  "currency": "INR",
+  "procedures": {
+    "APP": "Laparoscopic appendicectomy",
+    "CHOL": "Laparoscopic cholecystectomy",
+    "HER": "Open mesh repair, right inguinal hernia",
+    "CAT": "Right phacoemulsification with foldable IOL",
+    "URS": "Ureteroscopy with lithotripsy and stent",
+    "PCNL": "Percutaneous nephrolithotomy",
+    "HAEM": "Excisional haemorrhoidectomy",
+    "TKR": "Right total knee arthroplasty",
+    "ORIF": "Open reduction and volar plate fixation",
+    "CAP": "Inpatient pneumonia care",
+    "DEN": "Inpatient hydration and monitoring",
+    "CHF": "Inpatient heart-failure stabilisation",
+    "DM": "Inpatient glycaemic stabilisation",
+    "AST": "Inpatient bronchodilator and oxygen monitoring",
+    "COPD": "Inpatient COPD stabilisation"
+  },
+  "network_tariffs": [
+    {
+      "hospital_id": "H01",
+      "package_inr": {
+        "APP": 83000,
+        "CHOL": 96000,
+        "HER": 92000,
+        "CAT": 67000,
+        "URS": 112000,
+        "PCNL": 153000,
+        "HAEM": 76000,
+        "TKR": 282000,
+        "ORIF": 118000,
+        "CAP": 66000,
+        "DEN": 48000,
+        "CHF": 92000,
+        "DM": 50000,
+        "AST": 43000,
+        "COPD": 84000
+      },
+      "rate_card": {
+        "room_per_day_inr": {
+          "general": 2400,
+          "twin": 3900,
+          "single": 6600,
+          "deluxe": 9400
+        },
+        "icu_per_day_inr": 11600,
+        "consultation_inr": {
+          "general": 750,
+          "twin": 980,
+          "single": 1450,
+          "deluxe": 1880
+        },
+        "ot_per_hour_inr": {
+          "general": 6800,
+          "twin": 7900,
+          "single": 9600,
+          "deluxe": 11800
+        }
+      }
+    },
+    {
+      "hospital_id": "H02",
+      "package_inr": {
+        "APP": 79500,
+        "CHOL": 92000,
+        "HER": 88500,
+        "CAT": 64500,
+        "URS": 107500,
+        "PCNL": 147000,
+        "HAEM": 73000,
+        "TKR": 270500,
+        "ORIF": 113500,
+        "CAP": 63500,
+        "DEN": 46000,
+        "CHF": 88500,
+        "DM": 48000,
+        "AST": 41500,
+        "COPD": 80500
+      },
+      "rate_card": {
+        "room_per_day_inr": {
+          "general": 2200,
+          "twin": 3700,
+          "single": 6100,
+          "deluxe": 8500
+        },
+        "icu_per_day_inr": 10500,
+        "consultation_inr": {
+          "general": 690,
+          "twin": 900,
+          "single": 1200,
+          "deluxe": 1620
+        },
+        "ot_per_hour_inr": {
+          "general": 6400,
+          "twin": 7500,
+          "single": 9200,
+          "deluxe": 10400
+        }
+      }
+    },
+    {
+      "hospital_id": "H03",
+      "package_inr": {
+        "APP": 81500,
+        "CHOL": 94000,
+        "HER": 90000,
+        "CAT": 65500,
+        "URS": 110000,
+        "PCNL": 150000,
+        "HAEM": 74500,
+        "TKR": 276500,
+        "ORIF": 115500,
+        "CAP": 64500,
+        "DEN": 47000,
+        "CHF": 90000,
+        "DM": 49000,
+        "AST": 42000,
+        "COPD": 82500
+      },
+      "rate_card": {
+        "room_per_day_inr": {
+          "general": 2300,
+          "twin": 4100,
+          "single": 6800,
+          "deluxe": 9200
+        },
+        "icu_per_day_inr": 12200,
+        "consultation_inr": {
+          "general": 900,
+          "twin": 900,
+          "single": 900,
+          "deluxe": 900
+        },
+        "ot_per_hour_inr": {
+          "general": 8300,
+          "twin": 8300,
+          "single": 8300,
+          "deluxe": 8300
+        }
+      }
+    },
+    {
+      "hospital_id": "H04",
+      "package_inr": {
+        "APP": 91500,
+        "CHOL": 105500,
+        "HER": 101000,
+        "CAT": 73500,
+        "URS": 123000,
+        "PCNL": 168500,
+        "HAEM": 83500,
+        "TKR": 310000,
+        "ORIF": 130000,
+        "CAP": 72500,
+        "DEN": 53000,
+        "CHF": 101000,
+        "DM": 55000,
+        "AST": 47500,
+        "COPD": 92500
+      },
+      "rate_card": {
+        "room_per_day_inr": {
+          "general": 2800,
+          "twin": 4400,
+          "single": 7600,
+          "deluxe": 10600
+        },
+        "icu_per_day_inr": 14800,
+        "consultation_inr": {
+          "general": 800,
+          "twin": 1120,
+          "single": 1620,
+          "deluxe": 2080
+        },
+        "ot_per_hour_inr": {
+          "general": 7200,
+          "twin": 8800,
+          "single": 11000,
+          "deluxe": 13500
+        }
+      }
+    },
+    {
+      "hospital_id": "H05",
+      "package_inr": {
+        "APP": 87000,
+        "CHOL": 101000,
+        "HER": 96500,
+        "CAT": 70500,
+        "URS": 117500,
+        "PCNL": 160500,
+        "HAEM": 80000,
+        "TKR": 296000,
+        "ORIF": 124000,
+        "CAP": 69500,
+        "DEN": 50500,
+        "CHF": 96500,
+        "DM": 52500,
+        "AST": 45000,
+        "COPD": 88000
+      },
+      "rate_card": {
+        "room_per_day_inr": {
+          "general": 2500,
+          "twin": 4200,
+          "single": 7000,
+          "deluxe": 10500
+        },
+        "icu_per_day_inr": 13000,
+        "consultation_inr": {
+          "general": 780,
+          "twin": 1050,
+          "single": 1510,
+          "deluxe": 2180
+        },
+        "ot_per_hour_inr": {
+          "general": 7000,
+          "twin": 8500,
+          "single": 10500,
+          "deluxe": 12600
+        }
+      }
+    },
+    {
+      "hospital_id": "H06",
+      "package_inr": {
+        "APP": 77000,
+        "CHOL": 89500,
+        "HER": 85500,
+        "CAT": 62500,
+        "URS": 104000,
+        "PCNL": 142500,
+        "HAEM": 70500,
+        "TKR": 262500,
+        "ORIF": 109500,
+        "CAP": 61500,
+        "DEN": 44500,
+        "CHF": 85500,
+        "DM": 46500,
+        "AST": 40000,
+        "COPD": 78000
+      },
+      "rate_card": {
+        "room_per_day_inr": {
+          "general": 1950,
+          "twin": 3100,
+          "single": 5400,
+          "deluxe": 8100
+        },
+        "icu_per_day_inr": 9300,
+        "consultation_inr": {
+          "general": 720,
+          "twin": 720,
+          "single": 720,
+          "deluxe": 720
+        },
+        "ot_per_hour_inr": {
+          "general": 7400,
+          "twin": 7400,
+          "single": 7400,
+          "deluxe": 7400
+        }
+      }
+    }
+  ]
+}

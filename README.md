@@ -60,7 +60,7 @@ Copy `.env.example` to `.env` first if you need to change a setting.
 ## Roadmap
 
 - [x] Phase 0: repository, backend skeleton, CI
-- [ ] Phase 1: verified rules and synthetic data
+- [x] Phase 1: verified rules and synthetic data
 - [ ] Phase 2: database and API
 - [ ] Phase 3: document reading and extraction
 - [ ] Phase 4: the four checks and lane routing

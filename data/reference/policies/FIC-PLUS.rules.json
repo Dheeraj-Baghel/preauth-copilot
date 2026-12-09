@@ -1,0 +1,24 @@
+{
+  "synthetic": true,
+  "policy_id": "FIC-PLUS",
+  "insurer": "Vayomere General Assurance",
+  "product": "Crescent Inpatient Plus",
+  "membership": {"type":"individual","min_age":18,"clause":"1.1"},
+  "coverage": {"sum_insured_inr":800000,"clause":"2.1"},
+  "waiting_periods": {
+    "initial":{"days":30,"accident_exception":true,"clause":"3.1"},
+    "specific":{"days_by_icd10":{"H25.9":730,"K40.9":730,"N20.0":730,"N20.1":730,"K64.9":730,"K80.2":730,"M17.1":730},"accident_exception":true,"clause":"3.2"},
+    "ped":{"days":730,"lookback_months":36,"clause":"3.3"}
+  },
+  "moratorium": {"months":60,"clause":"3.4"},
+  "room_rent_cap": {"type":"max_category","value":"twin","clause":"4.1"},
+  "icu_cap": {"type":"fixed_inr","value":12000,"clause":"4.3"},
+  "proportionate_deduction": {"enabled":true,"associated_categories":["professional","ot"],"excluded_categories":["pharmacy","consumables","implants_devices","investigations","icu"],"requires_differential_billing":true,"clause":"4.2"},
+  "non_payables": {"lists":["I","II","III","IV"],"clause":"5.1","consumables_rider":{"included":false,"covered_list_i_nums":[],"clause":"5.2"}},
+  "exclusions": {"codes":["INVESTIGATION_ONLY","NON_MEDICAL_COSMETIC"],"clause":"6.1"},
+  "network": {"hospital_ids":["H01","H02","H03","H04","H05","H06"],"clause":"6.2"},
+  "tariff": {"tolerance_percent":15,"package_categories":["room","professional","ot","pharmacy","consumables","implants_devices","investigations"],"clause":"6.3"},
+  "sub_limits": {"procedures":{"CAT":{"amount_inr":50000,"basis":"per_eye"}},"clause":"7.1"},
+  "co_pay": {"percent":0,"clause":"7.2"},
+  "required_documents": {"PRE_AUTH":["pre_auth_form","admission_note","investigation","id_card"],"DISCHARGE":["discharge_summary","final_bill"],"clause":"8.1"}
+}

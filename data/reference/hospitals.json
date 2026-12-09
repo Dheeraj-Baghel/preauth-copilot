@@ -1,0 +1,15 @@
+{
+  "note": "Synthetic providers, names, IDs and rack rates; cities are real. Network eligibility also requires the policy to list the provider. This is not a hospital directory.",
+  "currency": "INR",
+  "room_order": ["general", "twin", "single", "deluxe"],
+  "hospitals": [
+    {"hospital_id":"H01","name":"Veyruna Surgical Hospital","city":"Pune","network":true,"rooms":{"general":2400,"twin":3900,"single":6600,"deluxe":9400},"icu_per_day":11600,"consultation_by_room":{"general":750,"twin":980,"single":1450,"deluxe":1880},"ot_per_hour_by_room":{"general":6800,"twin":7900,"single":9600,"deluxe":11800}},
+    {"hospital_id":"H02","name":"Teshvani Medical Centre","city":"Lucknow","network":true,"rooms":{"general":2200,"twin":3700,"single":6100,"deluxe":8500},"icu_per_day":10500,"consultation_by_room":{"general":690,"twin":900,"single":1200,"deluxe":1620},"ot_per_hour_by_room":{"general":6400,"twin":7500,"single":9200,"deluxe":10400}},
+    {"hospital_id":"H03","name":"Aarveth Multispeciality Hospital","city":"Kochi","network":true,"rooms":{"general":2300,"twin":4100,"single":6800,"deluxe":9200},"icu_per_day":12200,"consultation_by_room":{"general":900,"twin":900,"single":900,"deluxe":900},"ot_per_hour_by_room":{"general":8300,"twin":8300,"single":8300,"deluxe":8300}},
+    {"hospital_id":"H04","name":"Nivoril City Hospital","city":"Ahmedabad","network":true,"rooms":{"general":2800,"twin":4400,"single":7600,"deluxe":10600},"icu_per_day":14800,"consultation_by_room":{"general":800,"twin":1120,"single":1620,"deluxe":2080},"ot_per_hour_by_room":{"general":7200,"twin":8800,"single":11000,"deluxe":13500}},
+    {"hospital_id":"H05","name":"Kadambrel Institute of Care","city":"Hyderabad","network":true,"rooms":{"general":2500,"twin":4200,"single":7000,"deluxe":10500},"icu_per_day":13000,"consultation_by_room":{"general":780,"twin":1050,"single":1510,"deluxe":2180},"ot_per_hour_by_room":{"general":7000,"twin":8500,"single":10500,"deluxe":12600}},
+    {"hospital_id":"H06","name":"Meghoril Community Hospital","city":"Bhubaneswar","network":true,"rooms":{"general":1950,"twin":3100,"single":5400,"deluxe":8100},"icu_per_day":9300,"consultation_by_room":{"general":720,"twin":720,"single":720,"deluxe":720},"ot_per_hour_by_room":{"general":7400,"twin":7400,"single":7400,"deluxe":7400}},
+    {"hospital_id":"H07","name":"Rithvela Nursing Centre","city":"Jaipur","network":false,"rooms":{"general":2500,"twin":4050,"single":6320,"deluxe":8400},"icu_per_day":10600,"consultation_by_room":{"general":680,"twin":880,"single":1200,"deluxe":1580},"ot_per_hour_by_room":{"general":6400,"twin":7800,"single":9100,"deluxe":11300}},
+    {"hospital_id":"H08","name":"Orrivana District Hospital","city":"Nagpur","network":false,"rooms":{"general":2100,"twin":3700,"single":5700,"deluxe":7800},"icu_per_day":9700,"consultation_by_room":{"general":650,"twin":650,"single":650,"deluxe":650},"ot_per_hour_by_room":{"general":7100,"twin":7100,"single":7100,"deluxe":7100}}
+  ]
+}

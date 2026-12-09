@@ -1,0 +1,24 @@
+{
+  "synthetic": true,
+  "policy_id": "FIC-PRIME",
+  "insurer": "Oryndra Health Indemnity",
+  "product": "Blue Canopy Premier",
+  "membership": {"type":"individual","min_age":18,"clause":"1.1"},
+  "coverage": {"sum_insured_inr":1500000,"clause":"2.1"},
+  "waiting_periods": {
+    "initial":{"days":30,"accident_exception":true,"clause":"3.1"},
+    "specific":{"days_by_icd10":{"H25.9":365,"K40.9":365,"N20.0":365,"N20.1":365,"K64.9":365,"K80.2":365,"M17.1":365},"accident_exception":true,"clause":"3.2"},
+    "ped":{"days":365,"lookback_months":36,"clause":"3.3"}
+  },
+  "moratorium": {"months":60,"clause":"3.4"},
+  "room_rent_cap": {"type":"none","clause":"4.1"},
+  "icu_cap": {"type":"none","clause":"4.3"},
+  "proportionate_deduction": {"enabled":false,"associated_categories":[],"excluded_categories":["pharmacy","consumables","implants_devices","investigations","icu"],"requires_differential_billing":true,"clause":"4.2"},
+  "non_payables": {"lists":["I","II","III","IV"],"clause":"5.1","consumables_rider":{"included":true,"covered_list_i_nums":[16,55,56,57,60,62,68],"clause":"5.2"}},
+  "exclusions": {"codes":["INVESTIGATION_ONLY","NON_MEDICAL_COSMETIC"],"clause":"6.1"},
+  "network": {"hospital_ids":["H01","H02","H03","H04","H05","H06"],"clause":"6.2"},
+  "tariff": {"tolerance_percent":15,"package_categories":["room","professional","ot","pharmacy","consumables","implants_devices","investigations"],"clause":"6.3"},
+  "sub_limits": {"procedures":{},"clause":"7.1"},
+  "co_pay": {"percent":0,"clause":"7.2"},
+  "required_documents": {"PRE_AUTH":["pre_auth_form","admission_note","investigation","id_card"],"DISCHARGE":["discharge_summary","final_bill"],"clause":"8.1"}
+}
