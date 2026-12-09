@@ -149,17 +149,14 @@ calls the hosted model. The screens are described in [frontend/README.md](fronte
 | Part | Where | Notes |
 |---|---|---|
 | Database and uploaded files | Supabase Postgres | Files are kept as rows, because the backend host has no lasting disk |
-| API and worker | Hugging Face Space (Docker) | `deploy/Dockerfile`, `deploy/start.sh`; includes Poppler and Tesseract |
-| Web app | Vercel | Root directory `frontend`, with `BACKEND_URL` set to the Space's address |
+| API and worker | Render free web service (Docker) | `render.yaml`, `deploy/Dockerfile`, `deploy/start.sh`; includes Poppler and Tesseract |
+| Web app | Vercel | Root directory `frontend`, with `BACKEND_URL` set to the backend's address |
 
-```sh
-cd backend && uv run --with huggingface_hub python ../deploy/hf_space.py
-```
-
-The script reads `HF_TOKEN`, `DATABASE_URL_DEPLOY` and `GEMINI_API_KEY` from `.env`, stores
-them as Space secrets and uploads the backend. On start the container updates the database,
-adds the starting records and runs the worker beside the API. The deployed demo signs people
-in by role with signed, expiring tokens and no password (see
+Render builds the container from this repository using `render.yaml` and asks once for the
+database address and the model key; it makes up the signing secret itself. On start the
+container updates the database, adds the starting records and runs the worker beside the API.
+The free service sleeps after 15 minutes without visitors and takes about a minute to wake.
+The deployed demo signs people in by role with signed, expiring tokens and no password (see
 [docs/security.md](docs/security.md)), and caps pages sent to the hosted model per day.
 
 ## Roadmap

@@ -1,0 +1,17 @@
+# Keep the build small and keep secrets out of it.
+.env
+.env.*
+.git
+frontend
+datagen
+docs
+data/generated
+data/samples
+data/truth
+data/handwritten
+backend/.venv
+backend/var
+backend/tests
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache

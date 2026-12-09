@@ -71,8 +71,9 @@ The language model's only job is reading. It does no arithmetic and applies no r
 | Part | Choice |
 |---|---|
 | Web app | Next.js on Vercel |
-| API and worker | FastAPI on Hugging Face Spaces |
-| Database, files, login | Supabase (Postgres, pgvector, storage, auth) |
-| OCR | RapidOCR / Tesseract on CPU |
+| API and worker | FastAPI in one Docker container on Render |
+| Database and files | Supabase Postgres (files as rows) |
+| Sign-in | Signed tokens issued by the API for demo accounts |
+| OCR | Tesseract on CPU |
 | Language model | Gemini API |
 | CI | GitHub Actions |

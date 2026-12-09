@@ -15,4 +15,5 @@ uv run --no-sync python -m preauth_backend.cli seed --verify-policies
   done
 ) &
 
-exec uv run --no-sync uvicorn preauth_backend.main:app --host 0.0.0.0 --port 7860
+# The host says which port to listen on.
+exec uv run --no-sync uvicorn preauth_backend.main:app --host 0.0.0.0 --port "${PORT:-10000}"

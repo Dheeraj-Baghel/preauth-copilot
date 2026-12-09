@@ -1,0 +1,19 @@
+# Render blueprint: the backend (API and worker) as one free Docker web service.
+# Render asks for the two values marked "sync: false" when the blueprint is first applied.
+services:
+  - type: web
+    name: preauth-copilot-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL # Supabase connection string (session pooler)
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AUTH_JWT_SECRET # signs the demo sign-in tokens; Render makes one up
+        generateValue: true
