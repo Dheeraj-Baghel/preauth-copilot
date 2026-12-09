@@ -50,7 +50,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="flex items-center gap-6 border-b border-slate-200 bg-white px-5 py-2.5">
+      <header className="sticky top-0 z-20 flex items-center gap-6 border-b border-slate-200/70 bg-white/60 px-5 py-2.5 backdrop-blur-lg backdrop-saturate-150">
         <Link href={staff ? "/inbox" : "/upload"} className="text-base font-semibold text-slate-900">
           PreAuth Copilot
         </Link>

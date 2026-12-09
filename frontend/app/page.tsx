@@ -95,7 +95,7 @@ export default function HomePage() {
   return (
     <MotionRoot>
     <div className="bg-white text-base text-slate-700">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-white/60 backdrop-blur-lg backdrop-saturate-150">
         <div className="mx-auto flex max-w-6xl items-center gap-8 px-5 py-3">
           <a href="#top" className="text-lg font-semibold text-slate-900 hover:text-emerald-700">
             PreAuth Copilot
