@@ -1,17 +1,18 @@
 """What the worker does with each kind of job.
 
-Phase 2 has the first step only (inspect the files). Reading, the four checks and lane
-routing are added as further steps in Phases 3 and 4.
+Optional synthetic document reading follows inspection. Adjudication is a later phase.
 """
 
 import io
 import uuid
 from collections.abc import Callable
+from time import monotonic
 
 from pypdf import PdfReader
 from sqlalchemy.orm import Session
 
-from . import audit
+from . import audit, extraction, reading
+from .config import get_settings
 from .models import Document, Submission, SubmissionStatus, utcnow
 from .storage import Storage
 
@@ -29,29 +30,67 @@ def count_pages(document: Document, data: bytes) -> int | None:
 
 
 def process_submission(session: Session, storage: Storage, payload: dict) -> None:
-    submission = session.get(Submission, uuid.UUID(payload["submission_id"]))
+    submission = session.get(Submission, uuid.UUID(payload["submission_id"]), with_for_update=True)
     if submission is None or submission.status not in IN_PROGRESS:
         return  # deleted, or a person already decided while this was queued
     submission.status = SubmissionStatus.PROCESSING
+    documents = list(submission.documents)
     session.commit()
 
+    settings = get_settings()
+    vision = settings.synthetic_vision_enabled
     unreadable = []
     pages = 0
-    for document in submission.documents:
-        document.page_count = count_pages(document, storage.read(document.storage_key))
-        if document.page_count is None:
+    counts = {}
+    results = []
+    blocked = None
+    started = monotonic()
+    for document in documents:
+        data = storage.read(document.storage_key)
+        count = counts[document.id] = count_pages(document, data)
+        if count is None or count == 0:
             unreadable.append(document.filename)
-        else:
-            pages += document.page_count
+            continue
+        pages += count
+        if not vision:
+            continue
+        for number in range(1, count + 1):
+            if len(results) >= reading.MAX_PAGES or monotonic() - started > 240:
+                break
+            result = extraction.read_page(document, data, number, settings, blocked)
+            results.append(result)
+            for reason in result.issues:
+                if reason in {"missing_gemini_key", "invalid_gemini_model"} or reason.startswith(
+                    ("gemini_http_40", "gemini_http_429")
+                ):
+                    blocked = reason
 
     session.refresh(submission, ["status"], with_for_update=True)
     if submission.status not in IN_PROGRESS:
         return
+    session.refresh(submission, ["documents"])
+    if {d.id for d in submission.documents} != set(counts):
+        return  # newer documents already queued a fresh job
+    for document in documents:
+        document.page_count = counts[document.id]
     submission.summary = {
         "steps": ["inspect_documents"],
         "pages": pages,
         "unreadable_documents": unreadable,
     }
+    if vision:
+        extraction.persist(session, documents, results)
+        reading_summary = extraction.summarize(results, submission.stage)
+        omitted = pages - len(results)
+        if omitted or unreadable:
+            reading_summary["bill_reconciliation"]["status"] = "unverified"
+        submission.summary = {
+            **submission.summary,
+            "steps": ["inspect_documents", "read_documents"],
+            "reading": reading_summary,
+            "pages_not_attempted": omitted,
+            "human_review_required": True,
+        }
     submission.status = SubmissionStatus.READY_FOR_REVIEW
     submission.processed_at = utcnow()
     audit.record(

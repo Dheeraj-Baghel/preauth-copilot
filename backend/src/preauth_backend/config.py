@@ -32,8 +32,10 @@ class Settings(BaseSettings):
     job_max_attempts: int = 3
     job_stale_after_minutes: int = 10
 
+    # Explicit opt-in: hosted vision receives page images. Synthetic documents only.
+    synthetic_vision_enabled: bool = False
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-flash-latest"
+    gemini_model: str = "gemini-3.1-flash-lite"
     # Green-lane cases still need one human click unless this is switched on.
     auto_approve_green_lane: bool = False
 

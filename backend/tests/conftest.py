@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from preauth_backend import pipeline
 from preauth_backend.config import REPO_ROOT, Settings, get_settings
 from preauth_backend.db import get_session, make_engine, make_session_factory
 from preauth_backend.main import app
@@ -30,13 +31,16 @@ def settings(tmp_path: Path) -> Settings:
     return Settings(
         environment="test",
         auth_mode="dev",
+        synthetic_vision_enabled=False,
+        gemini_api_key="",
         storage_dir=tmp_path / "storage",
         database_url=os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path}/test.db",
     )
 
 
 @pytest.fixture
-def session_factory(settings: Settings):
+def session_factory(settings: Settings, monkeypatch):
+    monkeypatch.setattr(pipeline, "get_settings", lambda: settings)
     engine = make_engine(settings.database_url)
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)

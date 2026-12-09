@@ -89,12 +89,31 @@ curl -X POST http://127.0.0.1:8000/cases -H 'X-Dev-User: desk@example.test' \
 
 There is no reject action. A refusal is referred to the Claims Review Committee.
 
+### Try document reading (synthetic data only)
+
+Install Poppler (`pdftoppm`) and Tesseract on the worker host. Set the Gemini key in the
+ignored project environment file. Start the worker from the backend directory with:
+
+```sh
+SYNTHETIC_VISION_ENABLED=true GEMINI_MODEL=gemini-3.1-flash-lite uv run --locked python -m preauth_backend.cli worker
+```
+
+Upload a **new synthetic** case using the API above. The worker renders pages with Poppler,
+gets independent word boxes from Tesseract, and asks Gemini for candidate fields and rows.
+The case detail endpoint returns review flags, page numbers, pixel-space evidence boxes and
+bill reconciliation. `AUTO` means the proposed text matched independent OCR, not that the
+claim was approved. An unavailable model or unmatched text is a manual-review outcome.
+Production authentication and handling of real patient data are out of scope for this demo.
+
+See [the reading evaluation](evals/README.md) for a reproducible three-document smoke test.
+It does not change the regular database or require a cloud deployment.
+
 ## Roadmap
 
 - [x] Phase 0: repository, backend skeleton, CI
 - [x] Phase 1: verified rules and synthetic data
 - [x] Phase 2: database, API, job queue and worker
-- [ ] Phase 3: document reading and extraction
+- [x] Phase 3: document-reading MVP and synthetic smoke test
 - [ ] Phase 4: the four checks and lane routing
 - [ ] Phase 5: web app
 - [ ] Phase 6: security, monitoring, accuracy tests in CI
