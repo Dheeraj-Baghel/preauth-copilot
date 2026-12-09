@@ -4,13 +4,13 @@ import argparse
 from pathlib import Path
 
 from alembic.config import Config
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from alembic import command
 
 from . import observability
 from .config import get_settings
-from .db import get_session_factory
+from .db import get_engine, get_session_factory
 from .models import Role, User
 from .seed import seed_members, seed_policies, seed_users
 
@@ -27,6 +27,22 @@ def alembic_config(database_url: str | None = None) -> Config:
 
 def migrate() -> None:
     command.upgrade(alembic_config(), "head")
+    lock_tables()
+
+
+def lock_tables() -> None:
+    """On Postgres, switch on row-level security for every table, with no rules. Hosted
+    databases such as Supabase also publish the tables through their own web API; with
+    this on, that API can read nothing. This app connects as the owner and is unaffected."""
+    engine = get_engine()
+    if engine.dialect.name != "postgresql":
+        return
+    with engine.begin() as connection:
+        tables = connection.execute(
+            text("select tablename from pg_tables where schemaname = current_schema()")
+        ).scalars()
+        for table in tables:
+            connection.execute(text(f'alter table "{table}" enable row level security'))
 
 
 def seed(verify_policies: bool) -> None:
