@@ -18,6 +18,7 @@ import { Card, Countdown, ErrorNote, LaneChip, StatusText } from "@/components/b
 import { PageImage, type Highlight } from "@/components/PageImage";
 import { useUser } from "@/components/Shell";
 import { DecisionPanel } from "./DecisionPanel";
+import { ProgressPanel } from "./ProgressPanel";
 
 const DOC: Record<string, string> = {
   pre_auth_form: "Request form",
@@ -53,7 +54,10 @@ export function CaseScreen() {
   const wanted = useSearchParams().get("submission");
   const user = useUser();
   const now = useNow();
-  const { data: found, error, reload } = useApi<CaseDetail>(`/cases/${id}`, 4000);
+  // Refresh quickly while a request is being read, so its progress can be followed.
+  const { data: found, error, reload } = useApi<CaseDetail>(`/cases/${id}`, (data) =>
+    data?.submissions.some((s) => s.status === "RECEIVED" || s.status === "PROCESSING") ? 700 : 4000,
+  );
   const { data: audit, reload: reloadAudit } = useApi<AuditEvent[]>(`/cases/${id}/audit`, 8000);
   const [chosen, setChosen] = useState<string | null>(null);
   const [focus, setFocus] = useState<Focus | null>(null);
@@ -215,6 +219,7 @@ export function CaseScreen() {
 
         {/* Recommendation and decision */}
         <div className="flex min-h-0 flex-col gap-3 overflow-auto p-3">
+          <ProgressPanel key={`progress-${submission.id}`} submission={submission} />
           <Recommendation submission={submission} />
           <Card title="Checks">
             {submission.checks.length === 0 && <div className="text-slate-500">Not run yet.</div>}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 
 interface Loaded<T> {
@@ -9,32 +9,49 @@ interface Loaded<T> {
   error: string | null;
 }
 
-// Load a resource, and optionally keep it fresh while the tab is open.
-export function useApi<T>(path: string | null, refreshMs?: number) {
+type Refresh<T> = number | ((data: T | null) => number);
+
+// Load a resource, and optionally keep it fresh while the tab is open. The wait between
+// refreshes can depend on what came back, e.g. faster while something is in progress.
+export function useApi<T>(path: string | null, refreshMs?: Refresh<T>) {
   const [loaded, setLoaded] = useState<Loaded<T> | null>(null);
   const [tick, setTick] = useState(0);
+  const refresh = useRef(refreshMs);
+  useEffect(() => {
+    refresh.current = refreshMs;
+  });
 
   useEffect(() => {
     if (!path) return;
     let active = true;
+    let timer: number | undefined;
+    const again = (data: T | null) => {
+      const wait = typeof refresh.current === "function" ? refresh.current(data) : refresh.current;
+      if (active && wait) timer = window.setTimeout(fetchNow, wait);
+    };
     const fetchNow = () =>
       api<T>(path).then(
-        (data) => active && setLoaded({ path, data, error: null }),
-        (e) =>
-          active &&
+        (data) => {
+          if (!active) return;
+          setLoaded({ path, data, error: null });
+          again(data);
+        },
+        (e) => {
+          if (!active) return;
           setLoaded((old) => ({
             path,
             data: old?.path === path ? old.data : null, // keep showing what we had
             error: e instanceof Error ? e.message : String(e),
-          })),
+          }));
+          again(null);
+        },
       );
     void fetchNow();
-    const timer = refreshMs ? window.setInterval(fetchNow, refreshMs) : undefined;
     return () => {
       active = false;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
-  }, [path, refreshMs, tick]);
+  }, [path, tick]);
 
   const reload = useCallback(() => setTick((n) => n + 1), []);
   const current = loaded?.path === path ? loaded : null;

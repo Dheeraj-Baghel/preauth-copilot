@@ -104,6 +104,26 @@ export interface ChecksSummary {
   eligibility?: string;
 }
 
+export interface PageProgress {
+  document_id: string;
+  filename: string;
+  page: number;
+  doc_type: string | null;
+  issues: string[];
+  fields: number;
+  confirmed_fields: number;
+  grounded_bill_rows: number;
+  proposed_bill_rows: number;
+  model: string | null; // "ok", "saved_answer", or why the model could not answer
+  seconds: number;
+}
+
+export interface Progress {
+  pages_total: number;
+  pages: PageProgress[];
+  reading: { filename: string; page: number } | null;
+}
+
 export interface Submission {
   id: string;
   case_id: string;
@@ -119,6 +139,7 @@ export interface Submission {
     checks?: ChecksSummary;
     draft_reply?: string;
     reading?: { page_results: { document_id: string; page: number; issues: string[] }[] };
+    progress?: Progress;
   } | null;
   documents: Doc[];
   bill_lines: BillLine[];

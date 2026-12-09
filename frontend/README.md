@@ -44,5 +44,6 @@ npm run build
   cannot send one.
 - Evidence boxes are in the pixel space of the page image the backend renders, and are drawn
   as a share of the image size, so they stay in place at any zoom.
-- The case screen refreshes every few seconds, so a correction's re-check appears without a
-  reload.
+- The case screen refreshes every few seconds, and several times a second while a request is
+  being read, so the progress panel follows the reader page by page and a correction's
+  re-check appears without a reload.
