@@ -18,6 +18,7 @@ const ISSUE: Record<string, string> = {
   duplicate_proposed_field: "a value was proposed twice",
   unexpected_bill_rows: "bill rows on a page that is not a bill",
   no_saved_answer: "no saved answer for this page",
+  daily_model_limit: "today's limit for live reading is used up, so this page was not sent to Gemini",
   missing_gemini_key: "no model key is set",
 };
 

@@ -183,6 +183,8 @@ def vision(
 ) -> PageCandidate:
     """Ask the hosted model, or reuse its saved answer for the same page and prompt."""
     if settings.vision_cache_dir is None:
+        if settings.vision_saved_answers_only:
+            raise ReadError("no_saved_answer")
         return ask_with_retry(image, mime, settings, calls)
     key = answer_key(source if source is not None else image, page, settings.gemini_model)
     path = settings.vision_cache_dir / f"{key}.json"

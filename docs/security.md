@@ -32,7 +32,7 @@ that from the start.
 | Mode | How | Where it is allowed |
 |---|---|---|
 | `token` | `Authorization: Bearer` token signed by the sign-in provider (HS256, shared secret, fixed algorithm, audience and expiry required) | Anywhere; the mode to deploy with |
-| `dev` | A header names a seeded user | Local and test only. The app refuses to start with it elsewhere (tested) |
+| `dev` | A header names a seeded user; with no header nobody is signed in | Local and test only. The app refuses to start with it elsewhere (tested) |
 
 The app also refuses to start in `token` mode with a secret shorter than 32 characters.
 Tests cover expired, unsigned (`alg: none`), wrong-secret, wrong-audience and no-expiry
@@ -105,7 +105,8 @@ Every response has `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a
 
 1. Web sign-in through a provider (above).
 2. A hospital desk user is not tied to one hospital; reading is blocked for that role instead.
-3. No rate limiting.
+3. No rate limiting on requests. There is a daily cap on pages sent to the hosted model
+   (`MAX_MODEL_PAGES_PER_DAY`), which protects the quota but not the server.
 4. Files are stored unencrypted on local disk in this build; a deployment would use
    encrypted object storage.
 5. No retention or deletion schedule for documents.

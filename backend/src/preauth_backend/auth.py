@@ -22,7 +22,6 @@ from .db import get_session
 from .models import Role, User
 
 DEV_ENVIRONMENTS = {"local", "test"}
-DEFAULT_DEV_USER = "officer@example.test"
 
 STAFF = (Role.MEDICAL_OFFICER, Role.SUPERVISOR, Role.ADMIN)
 REVIEWERS = (Role.MEDICAL_OFFICER, Role.SUPERVISOR)
@@ -80,7 +79,9 @@ def current_user(
     if settings.auth_mode == "token":
         email = email_from_token(authorization, settings)
     elif dev_auth_allowed(settings):
-        email = x_dev_user or DEFAULT_DEV_USER
+        if not x_dev_user:  # even locally, nobody is signed in by default
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in first")
+        email = x_dev_user
     else:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign-in is not configured")
     user = session.scalar(select(User).where(User.email == email, User.is_active))

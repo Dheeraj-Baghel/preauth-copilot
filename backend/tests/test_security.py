@@ -178,3 +178,50 @@ def test_a_busy_model_is_retried_then_the_fallback_is_used_and_all_attempts_are_
     with pytest.raises(reading.ReadError, match="gemini_http_429"):
         reading.vision(b"img", "image/png", settings, calls=calls)
     assert len(calls) == 1  # a quota refusal is not retried
+
+
+def test_nobody_is_signed_in_by_default_even_locally(client, new_case):
+    case = new_case()
+    for path in ("/me", "/submissions", "/metrics", f"/cases/{case['id']}", "/policies"):
+        assert client.get(path, headers={"X-Dev-User": ""}).status_code == 401, path
+    assert client.get("/health", headers={"X-Dev-User": ""}).status_code == 200
+
+
+def test_daily_limit_on_live_reading_spares_saved_answers(
+    client, settings, session_factory, storage, new_case, monkeypatch, tmp_path
+):
+    from preauth_backend.worker import run_once
+    from tests.test_reading import candidate, ocr
+
+    settings.synthetic_vision_enabled = True
+    settings.max_model_pages_per_day = 2
+    settings.vision_cache_dir = tmp_path / "answers"
+    monkeypatch.setattr(reading, "render", lambda *_: (b"demo", "image/png"))
+    monkeypatch.setattr(reading, "ocr_page", lambda *_: ocr("Grand Total 300.00"))
+    asked = []
+
+    def fake(image, mime, s):
+        asked.append(1)
+        return candidate(), {}
+
+    monkeypatch.setattr(reading, "ask_model", fake)
+    first = new_case()
+    pages = len(first["submissions"][0]["documents"])
+    assert pages > 2
+    assert run_once(session_factory, storage, "w")
+    read = client.get(f"/cases/{first['id']}").json()["submissions"][0]["summary"]["progress"][
+        "pages"
+    ]
+    assert len(asked) == 2  # the limit
+    assert [p["model"] for p in read] == ["ok", "ok"] + [None] * (pages - 2)
+    assert all(p["issues"] == ["daily_model_limit"] for p in read[2:])
+
+    # The same documents again: the two saved answers are reused, nothing new is asked.
+    second = new_case()
+    assert run_once(session_factory, storage, "w")
+    again = client.get(f"/cases/{second['id']}").json()["submissions"][0]["summary"]["progress"][
+        "pages"
+    ]
+    assert len(asked) == 2
+    assert [p["model"] for p in again[:2]] == ["saved_answer", "saved_answer"]
+    assert client.get("/metrics").json()["model_calls"] == 2

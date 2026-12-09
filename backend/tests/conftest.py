@@ -74,7 +74,8 @@ def client(settings, session_factory, storage):
     app.dependency_overrides[get_session] = session_override
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_storage] = lambda: storage
-    with TestClient(app) as test_client:
+    # Requests are made as the medical officer unless a test names someone else.
+    with TestClient(app, headers=OFFICER) as test_client:
         yield test_client
     app.dependency_overrides.clear()
 

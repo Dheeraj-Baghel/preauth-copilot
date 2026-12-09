@@ -6,14 +6,16 @@ Optional synthetic document reading follows inspection. Adjudication is a later 
 import io
 import uuid
 from collections.abc import Callable
+from datetime import timedelta
 from time import monotonic
 
 from pypdf import PdfReader
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import audit, checks, extraction, reading
 from .config import get_settings
-from .models import Document, Submission, SubmissionStatus, utcnow
+from .models import Document, ModelCall, Submission, SubmissionStatus, utcnow
 from .reference import get_reference
 from .storage import Storage
 
@@ -60,6 +62,16 @@ def process_submission(session: Session, storage: Storage, payload: dict) -> Non
     results = []
     blocked = None
     started = monotonic()
+    allowance = None  # pages that may still be sent to the hosted model today
+    if vision and settings.max_model_pages_per_day:
+        used = session.scalar(
+            select(func.count())
+            .select_from(ModelCall)
+            .where(ModelCall.outcome == "ok", ModelCall.at > utcnow() - timedelta(hours=24))
+        )
+        allowance = max(0, settings.max_model_pages_per_day - used)
+        session.rollback()
+    saved_only = settings.model_copy(update={"vision_saved_answers_only": True})
     progress = {"pages_total": pages if vision else 0, "pages": [], "reading": None}
 
     def show_progress() -> bool:
@@ -81,9 +93,19 @@ def process_submission(session: Session, storage: Storage, payload: dict) -> Non
             if not show_progress():
                 return
             page_started = monotonic()
+            over_limit = allowance is not None and allowance <= 0
             result = extraction.read_page(
-                document, contents[document.id], number, settings, blocked, sections
+                document,
+                contents[document.id],
+                number,
+                saved_only if over_limit else settings,
+                blocked,
+                sections,
             )
+            if over_limit and "no_saved_answer" in result.issues:
+                result.issues[result.issues.index("no_saved_answer")] = "daily_model_limit"
+            if allowance is not None:
+                allowance -= sum(call.outcome == "ok" for call in result.calls)
             results.append(result)
             progress["pages"].append(
                 {

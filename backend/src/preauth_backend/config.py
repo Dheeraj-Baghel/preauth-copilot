@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     vision_cache_dir: Path | None = None
     # Never call the hosted model; use saved answers or report the page as unread.
     vision_saved_answers_only: bool = False
+    # Most pages sent to the hosted model in any 24 hours, to protect a shared quota on a
+    # public demo. Saved answers do not count. 0 means no limit.
+    max_model_pages_per_day: int = 0
     # Green-lane cases still need one human click unless this is switched on.
     auto_approve_green_lane: bool = False
 

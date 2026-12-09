@@ -19,6 +19,7 @@ from preauth_backend.seed import seed_users
 from preauth_backend.storage import get_storage
 from preauth_backend.worker import run_once
 
+USER = {"X-Dev-User": "officer@example.test"}
 CASES = [
     (
         "PA-001",
@@ -99,7 +100,7 @@ def main():
                 )
                 upload.raise_for_status()
                 assert run_once(factory, get_storage(), "smoke")
-                response = client.get("/cases/" + upload.json()["id"])
+                response = client.get("/cases/" + upload.json()["id"], headers=USER)
                 response.raise_for_status()
                 submission = response.json()["submissions"][0]
                 summary = submission["summary"]["reading"]
