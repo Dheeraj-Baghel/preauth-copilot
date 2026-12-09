@@ -11,7 +11,7 @@ from preauth_backend.config import REPO_ROOT, Settings, get_settings
 from preauth_backend.db import get_session, make_engine, make_session_factory
 from preauth_backend.main import app
 from preauth_backend.models import Base
-from preauth_backend.seed import seed_policies, seed_users
+from preauth_backend.seed import seed_members, seed_policies, seed_users
 from preauth_backend.storage import LocalStorage, get_storage
 
 SAMPLE = REPO_ROOT / "data" / "samples" / "PA-001"
@@ -48,6 +48,7 @@ def session_factory(settings: Settings, monkeypatch):
     with factory() as session:
         seed_users(session)
         seed_policies(session, settings.reference_dir)
+        seed_members(session, settings.reference_dir)
         session.commit()
     yield factory
     Base.metadata.drop_all(engine)

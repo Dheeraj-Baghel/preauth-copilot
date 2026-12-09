@@ -12,7 +12,7 @@ from alembic import command
 from .config import get_settings
 from .db import get_session_factory
 from .models import Role, User
-from .seed import seed_policies, seed_users
+from .seed import seed_members, seed_policies, seed_users
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -36,8 +36,9 @@ def seed(verify_policies: bool) -> None:
         policies = seed_policies(
             session, get_settings().reference_dir, verified_by=admin if verify_policies else None
         )
+        members = seed_members(session, get_settings().reference_dir)
         session.commit()
-    print(f"added {users} users and {policies} policies")
+    print(f"added {users} users, {policies} policies and {members} members")
 
 
 def main() -> None:

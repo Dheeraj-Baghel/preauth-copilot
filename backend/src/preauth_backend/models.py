@@ -151,6 +151,25 @@ class Policy(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
+class Member(Base):
+    """The insurer's own record of an insured person. Cover facts come from here,
+    never from what a hospital writes on a form."""
+
+    __tablename__ = "members"
+
+    member_id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    policy_id: Mapped[str] = mapped_column(ForeignKey("policies.id"))
+    policy_number: Mapped[str] = mapped_column(String(60))
+    name: Mapped[str] = mapped_column(String(160))
+    birth_date: Mapped[date] = mapped_column(Date)
+    continuous_since: Mapped[date] = mapped_column(Date)
+    valid_from: Mapped[date] = mapped_column(Date)
+    valid_through: Mapped[date] = mapped_column(Date)
+    age_at_enrolment: Mapped[int] = mapped_column(Integer)
+    used_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+    declared_ped: Mapped[list] = mapped_column(JSON, default=list)  # ICD-10 codes
+
+
 class Case(Base):
     """One hospital admission. It collects a pre-authorisation and later a discharge request."""
 
