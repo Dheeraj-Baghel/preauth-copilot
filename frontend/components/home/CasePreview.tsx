@@ -53,7 +53,7 @@ export function CasePreview() {
 
         <div className="grid grid-cols-[5fr_6fr]">
           {/* The page, with the evidence marked */}
-          <div className="border-r border-slate-200 bg-slate-200 p-3">
+          <div className="border-r border-slate-200 bg-slate-200 p-3 dark:bg-slate-50">
             <div className="relative overflow-hidden rounded-sm bg-white p-3 shadow">
               <div className="h-2 w-2/3 rounded bg-slate-300" />
               <div className="mt-1.5 h-1.5 w-1/3 rounded bg-slate-200" />

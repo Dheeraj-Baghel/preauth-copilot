@@ -131,7 +131,7 @@ export function CaseScreen() {
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)]">
         {/* Documents */}
-        <div className="flex min-h-0 flex-col border-r border-slate-200 bg-slate-200">
+        <div className="flex min-h-0 flex-col border-r border-slate-200 bg-slate-200 dark:bg-slate-50">
           <div className="flex flex-wrap gap-1 border-b border-slate-300 bg-white p-2">
             {documents.map((d) => (
               <button

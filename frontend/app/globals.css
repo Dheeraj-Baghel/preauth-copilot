@@ -19,21 +19,22 @@
    right because the solid buttons it sits on become light. */
 .dark {
   color-scheme: dark;
-  --page: #080d19;
-  --ink: #e2e8f0;
+  /* A dark, muted forest-charcoal that sits with the green accents. */
+  --page: #0f1916; /* page background */
+  --ink: #e0e8e5;
 
-  --color-white: #0f172a;
-  --color-slate-50: #0b1322;
-  --color-slate-100: #1b2537;
-  --color-slate-200: #253146;
-  --color-slate-300: #334155;
-  --color-slate-400: #64748b;
-  --color-slate-500: #94a3b8;
-  --color-slate-600: #b4c0d0;
-  --color-slate-700: #cbd5e1;
-  --color-slate-800: #e2e8f0;
-  --color-slate-900: #f1f5f9;
-  --color-slate-950: #f8fafc;
+  --color-white: #162420; /* cards and other surfaces */
+  --color-slate-50: #111d19; /* nested panels, table headings */
+  --color-slate-100: #1c2e29; /* hover and chips */
+  --color-slate-200: #243a33; /* borders */
+  --color-slate-300: #2f4a42; /* stronger borders, inputs */
+  --color-slate-400: #5f7a72;
+  --color-slate-500: #8fa69f;
+  --color-slate-600: #b0c2bc;
+  --color-slate-700: #c9d6d2;
+  --color-slate-800: #e0e8e5;
+  --color-slate-900: #eff4f2;
+  --color-slate-950: #f7faf9;
 
   --color-emerald-50: oklch(26.2% 0.051 172.552);
   --color-emerald-100: oklch(37.8% 0.077 168.94);
