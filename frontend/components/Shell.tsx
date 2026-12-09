@@ -40,7 +40,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const staff = STAFF.includes(user.role);
   const links = staff
     ? [
-        ["/", "Inbox"],
+        ["/inbox", "Inbox"],
         ["/upload", "New request"],
         ["/policies", "Policies"],
         ["/dashboard", "Dashboard"],
@@ -50,12 +50,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="flex items-center gap-6 border-b border-slate-200 bg-white px-5 py-2.5">
-        <Link href={staff ? "/" : "/upload"} className="text-base font-semibold text-slate-900">
+        <Link href={staff ? "/inbox" : "/upload"} className="text-base font-semibold text-slate-900">
           PreAuth Copilot
         </Link>
         <nav className="flex gap-1">
           {links.map(([href, label]) => {
-            const active = href === "/" ? path === "/" || path.startsWith("/cases") : path.startsWith(href);
+            const active = path.startsWith(href) || (href === "/inbox" && path.startsWith("/cases"));
             return (
               <Link
                 key={href}

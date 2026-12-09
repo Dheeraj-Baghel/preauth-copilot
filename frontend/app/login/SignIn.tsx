@@ -20,14 +20,14 @@ export function SignIn() {
 
   function choose(user: User) {
     saveUser(user);
-    router.replace(STAFF.includes(user.role) ? "/" : "/upload");
+    router.replace(STAFF.includes(user.role) ? "/inbox" : "/upload");
   }
 
   useEffect(() => {
     const match = users?.find((u) => u.email === as);
     if (match) {
       saveUser(match);
-      router.replace(STAFF.includes(match.role) ? "/" : "/upload");
+      router.replace(STAFF.includes(match.role) ? "/inbox" : "/upload");
     }
   }, [users, as, router]);
 

@@ -5,8 +5,9 @@ through this app's `/api` proxy, so the browser only ever talks to one address.
 
 | Screen | Path | What it is for |
 |---|---|---|
+| Homepage | `/` | What the app is for and how it works. Open to everyone; shows no live data. |
 | Sign-in | `/login` | Choose a seeded development user. Stands in for real sign-in. |
-| Inbox | `/` | Open requests, most urgent deadline first, with lane, proposed amount and why. |
+| Inbox | `/inbox` | Open requests, most urgent deadline first, with lane, proposed amount and why. |
 | New request | `/upload` | Upload pre-authorisation documents. The only screen a hospital desk user sees. |
 | Case | `/cases/{id}` | Documents with evidence boxes, values read, charges and deductions, checks, draft reply, decision, history. |
 | Policies | `/policies` | Each policy's structured terms with clause numbers; confirm them. |
