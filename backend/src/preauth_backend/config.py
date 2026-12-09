@@ -1,15 +1,37 @@
 """Settings, read from environment variables (see .env.example at the repo root)."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=("../.env", ".env"), extra="ignore")
 
     environment: str = "local"
-    database_url: str = "sqlite:///./preauth.db"
+    database_url: str = "sqlite:///./var/preauth.db"
+    storage_dir: Path = Path("var/storage")
+    reference_dir: Path = REPO_ROOT / "data" / "reference"
+
+    # "dev" trusts an X-Dev-User header and is refused outside local/test.
+    # Real sign-in (Supabase JWT) replaces it in Phase 6.
+    auth_mode: str = "dev"
+
+    # Uploads
+    max_upload_mb: int = 15
+    max_files_per_upload: int = 40
+
+    # Decision deadlines, counted from the time a submission is received.
+    pre_auth_deadline_minutes: int = 60
+    discharge_deadline_minutes: int = 180
+
+    # Background jobs
+    job_max_attempts: int = 3
+    job_stale_after_minutes: int = 10
+
     gemini_api_key: str = ""
     gemini_model: str = "gemini-flash-latest"
     # Green-lane cases still need one human click unless this is switched on.

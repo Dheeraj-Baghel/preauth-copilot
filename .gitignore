@@ -21,3 +21,6 @@ data/generated/
 # os / editor
 .DS_Store
 .vscode/
+
+# local database and uploaded files
+backend/var/

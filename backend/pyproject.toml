@@ -4,8 +4,13 @@ version = "0.1.0"
 description = "API and case pipeline for PreAuth Copilot"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.166.0",
+    "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
+    "pypdf>=7.3.1",
+    "python-multipart>=0.0.34",
+    "sqlalchemy>=2.0",
     "uvicorn[standard]>=0.56.0",
 ]
 
@@ -26,5 +31,12 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 
+[tool.ruff.lint.per-file-ignores]
+"alembic/versions/*" = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Query", "fastapi.Header"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
