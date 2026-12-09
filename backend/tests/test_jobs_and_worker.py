@@ -30,6 +30,7 @@ def test_worker_processes_a_submission(client, session_factory, storage, new_cas
         "steps": ["inspect_documents"],
         "pages": len(submission["documents"]),
         "unreadable_documents": [],
+        "progress": {"pages_total": 0, "pages": [], "reading": None},  # reading is off
     }
     job = the_job(session_factory)
     assert job.status is JobStatus.DONE and job.attempts == 1 and job.locked_by is None

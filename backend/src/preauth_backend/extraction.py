@@ -49,6 +49,9 @@ class Result:
             "doc_type": self.doc_type,
             "issues": self.issues,
             "fields": len(self.fields),
+            "confirmed_fields": sum(f.status == FieldStatus.AUTO for f in self.fields),
+            # How the model answered: "ok", "saved_answer", or why it could not.
+            "model": self.calls[-1].outcome if self.calls else None,
             "grounded_bill_rows": len(self.bill_lines),
             "proposed_bill_rows": self.proposed_rows,
         }

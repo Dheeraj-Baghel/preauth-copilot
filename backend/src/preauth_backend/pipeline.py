@@ -19,6 +19,8 @@ from .storage import Storage
 
 PROCESS_SUBMISSION = "process_submission"
 RECHECK_SUBMISSION = "recheck_submission"
+# Shown on the case screen, but too bulky (and, for the reply, too wordy) for the audit trail.
+AUDIT_OMITS = {"progress", "draft_reply", "reading"}
 FINAL = (SubmissionStatus.APPROVED, SubmissionStatus.REFERRED)
 IN_PROGRESS = (SubmissionStatus.RECEIVED, SubmissionStatus.PROCESSING)
 
@@ -46,28 +48,56 @@ def process_submission(session: Session, storage: Storage, payload: dict) -> Non
     unreadable = []
     pages = 0
     counts = {}
-    results = []
-    blocked = None
-    started = monotonic()
+    contents = {}
     for document in documents:
-        data = storage.read(document.storage_key)
+        contents[document.id] = data = storage.read(document.storage_key)
         count = counts[document.id] = count_pages(document, data)
         if count is None or count == 0:
             unreadable.append(document.filename)
-            continue
-        pages += count
-        if not vision:
-            continue
-        for number in range(1, count + 1):
+        else:
+            pages += count
+
+    results = []
+    blocked = None
+    started = monotonic()
+    progress = {"pages_total": pages if vision else 0, "pages": [], "reading": None}
+
+    def show_progress() -> bool:
+        """Save how far reading has got, so the case screen can follow along. Returns
+        False if a person decided meanwhile, in which case reading stops."""
+        session.refresh(submission, ["status"])
+        if submission.status not in IN_PROGRESS:
+            session.rollback()
+            return False
+        submission.summary = {"progress": {**progress, "pages": list(progress["pages"])}}
+        session.commit()
+        return True
+
+    for document in documents if vision else []:
+        for number in range(1, (counts[document.id] or 0) + 1):
             if len(results) >= reading.MAX_PAGES or monotonic() - started > 240:
                 break
-            result = extraction.read_page(document, data, number, settings, blocked, sections)
+            progress["reading"] = {"filename": document.filename, "page": number}
+            if not show_progress():
+                return
+            page_started = monotonic()
+            result = extraction.read_page(
+                document, contents[document.id], number, settings, blocked, sections
+            )
             results.append(result)
+            progress["pages"].append(
+                {
+                    **result.metadata(),
+                    "filename": document.filename,
+                    "seconds": round(monotonic() - page_started, 1),
+                }
+            )
             for reason in result.issues:
                 if reason in {"missing_gemini_key", "invalid_gemini_model"} or reason.startswith(
                     ("gemini_http_40", "gemini_http_429")
                 ):
                     blocked = reason
+    progress["reading"] = None
 
     session.refresh(submission, ["status"], with_for_update=True)
     if submission.status not in IN_PROGRESS:
@@ -81,6 +111,7 @@ def process_submission(session: Session, storage: Storage, payload: dict) -> Non
         "steps": ["inspect_documents"],
         "pages": pages,
         "unreadable_documents": unreadable,
+        "progress": progress,
     }
     if vision:
         extraction.persist(session, documents, results)
@@ -108,7 +139,7 @@ def process_submission(session: Session, storage: Storage, payload: dict) -> Non
         "submission",
         submission.id,
         case_id=submission.case_id,
-        detail=submission.summary,
+        detail={k: v for k, v in submission.summary.items() if k not in AUDIT_OMITS},
     )
 
 

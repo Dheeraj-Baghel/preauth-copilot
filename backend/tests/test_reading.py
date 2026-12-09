@@ -278,3 +278,76 @@ def test_quota_error_leaves_manual_review_and_stops_hosted_calls(
     assert len(attempts) == 1
     assert summary["human_review_required"] is True
     assert summary["reading"]["bill_reconciliation"]["status"] == "unverified"
+
+
+def test_progress_is_saved_page_by_page_while_reading(
+    client, settings, session_factory, storage, new_case, monkeypatch
+):
+    from sqlalchemy import select
+
+    from preauth_backend.models import Submission
+
+    settings.synthetic_vision_enabled = True
+    monkeypatch.setattr(reading, "render", lambda *_: (b"demo", "image/png"))
+    monkeypatch.setattr(reading, "ocr_page", lambda *_: ocr("Grand Total 300.00"))
+    seen = []
+
+    def watching(*_):
+        # What someone looking at the case screen would get at this moment.
+        with session_factory() as other:
+            submission = other.scalars(select(Submission)).one()
+            seen.append((submission.status.value, submission.summary["progress"]))
+        return candidate()
+
+    monkeypatch.setattr(reading, "vision", watching)
+    case = new_case()
+    total = len(case["submissions"][0]["documents"])
+    assert run_once(session_factory, storage, "test-worker")
+
+    assert [status for status, _ in seen] == ["PROCESSING"] * total
+    assert [len(p["pages"]) for _, p in seen] == list(range(total))  # one more each time
+    assert all(p["pages_total"] == total and p["reading"]["page"] == 1 for _, p in seen)
+    assert seen[0][1]["reading"]["filename"] == case["submissions"][0]["documents"][0]["filename"]
+
+    done = client.get(f"/cases/{case['id']}", headers=OFFICER).json()["submissions"][0]
+    progress = done["summary"]["progress"]
+    assert done["status"] == "READY_FOR_REVIEW" and progress["reading"] is None
+    assert len(progress["pages"]) == total
+    assert {
+        "filename",
+        "page",
+        "doc_type",
+        "fields",
+        "confirmed_fields",
+        "issues",
+        "seconds",
+    } <= set(progress["pages"][0])
+    events = client.get(f"/cases/{case['id']}/audit", headers=OFFICER).json()
+    processed = next(e for e in events if e["action"] == "submission.processed")
+    assert "progress" not in processed["detail"] and "draft_reply" not in processed["detail"]
+
+
+def test_reading_stops_if_a_person_decides_meanwhile(
+    client, settings, session_factory, storage, new_case, monkeypatch
+):
+    settings.synthetic_vision_enabled = True
+    monkeypatch.setattr(reading, "render", lambda *_: (b"demo", "image/png"))
+    monkeypatch.setattr(reading, "ocr_page", lambda *_: ocr("Grand Total 300.00"))
+    case = new_case()
+    submission_id = case["submissions"][0]["id"]
+    asked = []
+
+    def deciding(*_):
+        asked.append(1)
+        body = {"action": "APPROVE", "approved_amount_inr": "100"}
+        response = client.post(f"/submissions/{submission_id}/decision", json=body, headers=OFFICER)
+        assert response.status_code == 201
+        return candidate()
+
+    monkeypatch.setattr(reading, "vision", deciding)
+    assert run_once(session_factory, storage, "test-worker")
+
+    after = client.get(f"/cases/{case['id']}", headers=OFFICER).json()["submissions"][0]
+    assert len(asked) == 1  # no further pages were sent to the model
+    assert after["status"] == "APPROVED" and after["lane"] is None
+    assert not after["bill_lines"] and not after["checks"]
