@@ -1,0 +1,141 @@
+{
+  "note": "Synthetic procedure catalogue. Diagnosis compatibility is only the expected pair in this benchmark, not a clinical knowledge base.",
+  "procedures": {
+    "APP": {
+      "treatment": "Laparoscopic appendicectomy",
+      "diagnoses": [
+        "K35.8"
+      ],
+      "exclusion_codes": []
+    },
+    "CHOL": {
+      "treatment": "Laparoscopic cholecystectomy",
+      "diagnoses": [
+        "K80.2"
+      ],
+      "exclusion_codes": []
+    },
+    "HER": {
+      "treatment": "Open mesh repair, right inguinal hernia",
+      "diagnoses": [
+        "K40.9"
+      ],
+      "exclusion_codes": []
+    },
+    "CAT": {
+      "treatment": "Right phacoemulsification with foldable IOL",
+      "diagnoses": [
+        "H25.9"
+      ],
+      "exclusion_codes": []
+    },
+    "URS": {
+      "treatment": "Ureteroscopy with lithotripsy and stent",
+      "diagnoses": [
+        "N20.1"
+      ],
+      "exclusion_codes": []
+    },
+    "PCNL": {
+      "treatment": "Percutaneous nephrolithotomy",
+      "diagnoses": [
+        "N20.0"
+      ],
+      "exclusion_codes": []
+    },
+    "HAEM": {
+      "treatment": "Excisional haemorrhoidectomy",
+      "diagnoses": [
+        "K64.9"
+      ],
+      "exclusion_codes": []
+    },
+    "TKR": {
+      "treatment": "Right total knee arthroplasty",
+      "diagnoses": [
+        "M17.1"
+      ],
+      "exclusion_codes": []
+    },
+    "ORIF": {
+      "treatment": "Open reduction and volar plate fixation",
+      "diagnoses": [
+        "S52.5"
+      ],
+      "exclusion_codes": []
+    },
+    "CAP": {
+      "treatment": "Inpatient pneumonia care",
+      "diagnoses": [
+        "J18.9"
+      ],
+      "exclusion_codes": []
+    },
+    "DEN": {
+      "treatment": "Inpatient hydration and monitoring",
+      "diagnoses": [
+        "A97.0"
+      ],
+      "exclusion_codes": []
+    },
+    "CHF": {
+      "treatment": "Inpatient heart-failure stabilisation",
+      "diagnoses": [
+        "I50.9"
+      ],
+      "exclusion_codes": []
+    },
+    "DM": {
+      "treatment": "Inpatient glycaemic stabilisation",
+      "diagnoses": [
+        "E11.9"
+      ],
+      "exclusion_codes": []
+    },
+    "AST": {
+      "treatment": "Inpatient bronchodilator and oxygen monitoring",
+      "diagnoses": [
+        "J45.9"
+      ],
+      "exclusion_codes": []
+    },
+    "COPD": {
+      "treatment": "Inpatient COPD stabilisation",
+      "diagnoses": [
+        "J44.9"
+      ],
+      "exclusion_codes": []
+    },
+    "EVAL": {
+      "treatment": "Diagnostic observation and evaluation only",
+      "diagnoses": [
+        "R10.4"
+      ],
+      "exclusion_codes": [
+        "INVESTIGATION_ONLY"
+      ]
+    }
+  },
+  "room_linked_services": {
+    "consultation_by_room": [
+      "Admission assessment",
+      "Ward consultant round",
+      "Operating surgeon fees",
+      "Anaesthesia professional fees"
+    ],
+    "ot_per_hour_by_room": [
+      "Theatre usage (hour)"
+    ]
+  },
+  "bill_sections": {
+    "room": "Room & nursing",
+    "icu": "Intensive care",
+    "professional": "Professional fees",
+    "ot": "Operation theatre",
+    "pharmacy": "Pharmacy",
+    "consumables": "Consumables",
+    "implants_devices": "Implants / devices",
+    "investigations": "Investigations",
+    "admin": "Administrative / other"
+  }
+}
