@@ -29,6 +29,7 @@ class Result:
     bill_lines: list[BillLine] = field(default_factory=list)
     issues: list[str] = field(default_factory=list)
     proposed_rows: int = 0
+    headings: list[tuple[int, str]] = field(default_factory=list)  # (top y, category)
 
     def metadata(self) -> dict:
         return {
@@ -50,6 +51,7 @@ def read_page(
     number: int,
     settings: Settings,
     blocked: str | None,
+    sections: dict[str, str] | None = None,
 ) -> Result:
     result = Result(document.id, number, None, None)
     try:
@@ -74,13 +76,20 @@ def read_page(
     result.doc_type = candidate.doc_type
     field_names = set()
     for item in candidate.fields:
+        if item.value is None:
+            continue  # not printed on this page; nothing for a person to review
         if item.name in field_names:
             result.issues.append("duplicate_proposed_field")
             continue
         field_names.add(item.name)
         status, bbox, confidence = reading.field_evidence(ocr, item)
         label = TOTAL_LABELS.get(item.name)
-        if label and status == FieldStatus.AUTO and not reading.contains(item.evidence, label):
+        # A total counts only if the printed line it sits on says it is the total.
+        if (
+            label
+            and status == FieldStatus.AUTO
+            and not reading.on_line_with(ocr, item.value, label)
+        ):
             status = FieldStatus.NEEDS_REVIEW
         result.fields.append(
             ExtractedField(
@@ -97,29 +106,45 @@ def read_page(
     if result.proposed_rows and candidate.doc_type not in {"final_bill", "pre_auth_form"}:
         result.issues.append("unexpected_bill_rows")
         return result
-    seen_boxes = set()
+    result.headings = reading.headings(ocr, sections or {})
+    used: set[int] = set()
     for row in candidate.bill_rows:
-        supported = reading.row_evidence(ocr, row)
-        if not supported or tuple(supported[0]) in seen_boxes:
+        found = reading.row_evidence(ocr, row, used)
+        if not found:
             continue
-        bbox, score = supported
-        seen_boxes.add(tuple(bbox))
+        used.add(found.line)
         result.bill_lines.append(
             BillLine(
                 submission_id=document.submission_id,
                 document_id=document.id,
                 page=number,
+                line_ref=(row.ref or "").strip().upper(),
+                service_date=found.service_date,
                 particulars=row.particulars,
                 quantity=float(row.quantity),
                 rate_paise=inr_to_paise(Decimal(row.rate_inr)),
                 amount_paise=inr_to_paise(Decimal(row.amount_inr)),
-                bbox=bbox,
-                confidence=score,
+                bbox=reading.box(found.words),
+                confidence=reading.confidence(found.words),
             )
         )
     if len(result.bill_lines) < result.proposed_rows:
         result.issues.append("bill_rows_need_review")
     return result
+
+
+def assign_sections(pages: list[Result]) -> None:
+    """Give each bill row the section heading printed above it. A section can run on
+    to the next page, so the last heading carries over."""
+    current = None
+    for page in pages:
+        marks = [(y, 0, category) for y, category in page.headings]
+        marks += [(line.bbox[1], 1, line) for line in page.bill_lines]
+        for _, is_row, item in sorted(marks, key=lambda mark: mark[:2]):
+            if is_row:
+                item.category = current
+            else:
+                current = item
 
 
 def summarize(results: list[Result], stage: Stage) -> dict:
@@ -185,6 +210,17 @@ def persist(session: Session, documents: list[Document], results: list[Result]) 
         session.execute(delete(BillLine).where(BillLine.document_id == document.id))
         for page in pages:
             session.add_all(f for f in page.fields if (f.page, f.name) not in corrected)
-    for index, line in enumerate((line for page in results for line in page.bill_lines), start=1):
-        line.line_ref = f"R{index:04d}"
+        if document.doc_type == "final_bill":
+            assign_sections(pages)
+    lines = [line for page in results for line in page.bill_lines]
+    printed = [line.line_ref for line in lines]
+    usable = len(set(printed)) == len(printed) and all(
+        re.fullmatch(r"[A-Z]{1,2}\d{1,3}", ref) for ref in printed
+    )
+    for index, line in enumerate(lines, start=1):
+        if not usable:  # printed references missing or repeated: number the rows ourselves
+            line.line_ref = f"R{index:04d}"
         session.add(line)
+    session.flush()
+    for document in documents:  # the lists loaded above are now out of date
+        session.expire(document, ["fields"])

@@ -67,7 +67,7 @@ def test_unreadable_invented_and_ambiguous_values_are_not_auto():
     assert reading.field_evidence(one, item)[0] == FieldStatus.AUTO
     assert reading.field_evidence(duplicate, item)[0] == FieldStatus.NEEDS_REVIEW
     assert (
-        reading.field_evidence(ocr("Grand Total 15,000.00", score=60), item)[0]
+        reading.field_evidence(ocr("Grand Total 15,000.00", score=30), item)[0]
         == FieldStatus.NEEDS_REVIEW
     )
     assert (
@@ -90,6 +90,78 @@ def test_row_needs_grounded_amount_and_exact_extension():
         update={"quantity": "3", "evidence": "Ward Fee 3 150.00 300.00"}
     )
     assert reading.row_evidence(ocr(wrong_extension.evidence), wrong_extension) is None
+
+
+def test_row_is_found_in_any_column_order_with_its_date():
+    row = candidate().bill_rows[0]
+    for printed in (
+        "L01 13/03/26 Ward Fee 2 150.00 300.00",
+        "LO1 Ward Fee 13/03/26 2 150.00 300.00",
+        "13/03/26 L01 Ward Fee 150.00 2 300.00",
+        "L01 Ward Fee 2 13/03/26 150.00 300.00",
+    ):
+        found = reading.row_evidence(ocr(printed), row)
+        assert found and found.service_date.isoformat() == "2026-03-13", printed
+    assert reading.row_evidence(ocr("Ward Fee 2 150.00 300.00 extra"), row) is None
+    assert reading.row_evidence(ocr("Ward Fee subtotal 300.00"), row) is None
+
+
+def test_two_identical_printed_rows_back_two_proposed_rows_and_no_more():
+    page = ocr("L01 Ward Fee 2 150.00 300.00", "L02 Ward Fee 2 150.00 300.00")
+    row = candidate().bill_rows[0]
+    first = reading.row_evidence(page, row)
+    second = reading.row_evidence(page, row, {first.line})
+    assert {first.line, second.line} == {0, 1}
+    assert reading.row_evidence(page, row, {0, 1}) is None
+
+
+def test_section_headings_are_read_from_ocr_and_carry_across_pages():
+    from preauth_backend import extraction
+    from preauth_backend.models import BillLine
+
+    sections = {"room nursing": "room", "pharmacy": "pharmacy"}
+    page = ocr(
+        "ROOM & NURSING", "L01 Ward Fee 2 150.00 300.00", "Pharmacy subtotal 5.00", "PHARMACY"
+    )
+    assert reading.headings(page, sections) == [(0, "room"), (60, "pharmacy")]
+
+    def line(y):
+        return BillLine(bbox=[0, y, 10, y + 5])
+
+    one = extraction.Result(None, 1, 1, 1, headings=[(0, "room"), (60, "pharmacy")])
+    one.bill_lines = [line(20), line(80)]
+    two = extraction.Result(None, 2, 1, 1, headings=[(50, "room")])
+    two.bill_lines = [line(10), line(70)]
+    extraction.assign_sections([one, two])
+    assert [b.category for b in one.bill_lines + two.bill_lines] == [
+        "room",
+        "pharmacy",
+        "pharmacy",
+        "room",
+    ]
+
+
+def test_value_is_accepted_only_under_its_own_heading_even_if_both_repeat():
+    page = reading.OCR(
+        1000,
+        1500,
+        [
+            [reading.Word("ROOM", (600, 10, 650, 20), 95)],
+            [reading.Word("General", (600, 30, 660, 42), 95)],
+            [
+                reading.Word("ROOM", (50, 200, 90, 210), 95),
+                reading.Word("NURSING", (95, 200, 160, 210), 95),
+            ],
+            [
+                reading.Word("General", (300, 230, 360, 242), 95),
+                reading.Word("ward", (365, 230, 400, 242), 95),
+            ],
+        ],
+    )
+    field = reading.FieldCandidate(name="room_category", value="General", evidence="General")
+    assert reading.field_evidence(page, field)[:2] == (FieldStatus.AUTO, [600, 30, 660, 42])
+    wrong = field.model_copy(update={"value": "Deluxe"})
+    assert reading.field_evidence(page, wrong)[0] == FieldStatus.NEEDS_REVIEW
 
 
 def test_indian_amount_and_no_silent_repair_of_malformed_grouping():
@@ -175,7 +247,10 @@ def test_worker_persists_evidence_and_reconciles(
     assert submission["bill_lines"][0]["amount_inr"] == "300.00"
     assert submission["documents"][0]["fields"][0]["page"] == 1
     assert submission["documents"][0]["fields"][0]["bbox"]
-    assert submission["lane"] is None and not submission["decisions"]
+    # No member could be identified from this one page, so the rules do not run on guesses.
+    assert submission["lane"] == "RED" and not submission["decisions"]
+    assert submission["summary"]["checks"]["pricing_status"] == "NOT_RUN"
+    assert submission["recommended_amount_inr"] is None
 
 
 def test_quota_error_leaves_manual_review_and_stops_hosted_calls(

@@ -35,7 +35,10 @@ class Settings(BaseSettings):
     # Explicit opt-in: hosted vision receives page images. Synthetic documents only.
     synthetic_vision_enabled: bool = False
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.1-flash-lite"
+    gemini_model: str = "gemini-flash-lite-latest"
+    gemini_fallback_model: str = "gemini-3.1-flash-lite"  # used when the first is busy
+    # Evaluation only: keep model answers on disk so re-runs cost no quota. Off when empty.
+    vision_cache_dir: Path | None = None
     # Green-lane cases still need one human click unless this is switched on.
     auto_approve_green_lane: bool = False
 
