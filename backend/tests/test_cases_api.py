@@ -137,7 +137,7 @@ def test_roles(client, new_case):
         == 403
     )
     assert (
-        client.get("/submissions", headers={"X-Dev-User": "nobody@example.test"}).status_code == 401
+        client.get("/submissions", headers={"X-Dev-User": "nobody@example.test"}).status_code == 403
     )
 
 

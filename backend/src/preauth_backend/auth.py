@@ -1,12 +1,18 @@
 """Who is making the request, and what their role allows.
 
-Phase 2 has development sign-in only: the X-Dev-User header names a seeded user. It is
-refused unless the app runs locally or under test. Phase 6 replaces `current_user` with
-verification of a Supabase sign-in token; the role checks below stay the same.
+Two ways to sign in:
+
+- "token": the request carries `Authorization: Bearer <token>`, a signed token from the
+  sign-in provider (Supabase Auth signs with the project's secret, HS256). The token
+  proves the email address; the role comes from our own users table, never from the
+  token. This is the mode to deploy with.
+- "dev": the X-Dev-User header names a seeded user. Only allowed when the app runs
+  locally or under test; the app refuses to start with it anywhere else.
 """
 
 from typing import Annotated
 
+import jwt
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,17 +33,60 @@ def dev_auth_allowed(settings: Settings) -> bool:
     return settings.auth_mode == "dev" and settings.environment in DEV_ENVIRONMENTS
 
 
+MIN_SECRET_LENGTH = 32
+
+
+def check_auth_settings(settings: Settings) -> None:
+    """Refuse to start with sign-in that is unsafe for where the app is running."""
+    if settings.auth_mode == "dev":
+        if settings.environment not in DEV_ENVIRONMENTS:
+            raise RuntimeError("Development sign-in (AUTH_MODE=dev) is only allowed locally")
+    elif settings.auth_mode == "token":
+        if len(settings.auth_jwt_secret) < MIN_SECRET_LENGTH:
+            raise RuntimeError("AUTH_MODE=token needs AUTH_JWT_SECRET of 32 characters or more")
+    else:
+        raise RuntimeError(f"Unknown AUTH_MODE {settings.auth_mode!r}")
+
+
+def email_from_token(authorization: str | None, settings: Settings) -> str:
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED, "Sign in first", {"WWW-Authenticate": "Bearer"}
+        )
+    try:
+        claims = jwt.decode(
+            token,
+            settings.auth_jwt_secret,
+            algorithms=["HS256"],  # fixed: a token cannot choose a weaker check
+            audience=settings.auth_jwt_audience,
+            options={"require": ["exp", "aud", "email"]},
+        )
+    except jwt.PyJWTError:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "Your sign-in is not valid or has expired",
+            {"WWW-Authenticate": "Bearer"},
+        ) from None
+    return str(claims["email"]).strip().lower()
+
+
 def current_user(
     session: Annotated[Session, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
+    authorization: Annotated[str | None, Header()] = None,
     x_dev_user: Annotated[str | None, Header()] = None,
 ) -> User:
-    if not dev_auth_allowed(settings):
+    if settings.auth_mode == "token":
+        email = email_from_token(authorization, settings)
+    elif dev_auth_allowed(settings):
+        email = x_dev_user or DEFAULT_DEV_USER
+    else:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign-in is not configured")
-    email = x_dev_user or DEFAULT_DEV_USER
     user = session.scalar(select(User).where(User.email == email, User.is_active))
     if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, f"Unknown user {email}")
+        # Signed in, but not someone this insurer has given access to.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This account has no access")
     return user
 
 

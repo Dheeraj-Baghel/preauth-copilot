@@ -1,7 +1,6 @@
 """Command line: uv run python -m preauth_backend.cli {migrate,seed,worker}"""
 
 import argparse
-import logging
 from pathlib import Path
 
 from alembic.config import Config
@@ -9,6 +8,7 @@ from sqlalchemy import select
 
 from alembic import command
 
+from . import observability
 from .config import get_settings
 from .db import get_session_factory
 from .models import Role, User
@@ -88,7 +88,8 @@ def load_samples(case_ids: list[str]) -> None:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    observability.setup_logging(get_settings())
+    observability.setup_error_tracking(get_settings())
     parser = argparse.ArgumentParser(prog="preauth_backend.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("migrate", help="create or update the database tables")

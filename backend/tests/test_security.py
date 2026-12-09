@@ -1,0 +1,180 @@
+import json
+import logging
+from datetime import UTC, datetime, timedelta
+
+import jwt
+import pytest
+
+from preauth_backend import observability, reading
+from preauth_backend.auth import check_auth_settings
+from preauth_backend.config import Settings
+from tests.conftest import OFFICER
+
+SECRET = "a-test-secret-that-is-long-enough-123456"
+
+
+def token(email="officer@example.test", *, secret=SECRET, aud="authenticated", minutes=30, **extra):
+    claims = {"email": email, "aud": aud, "exp": datetime.now(UTC) + timedelta(minutes=minutes)}
+    return jwt.encode({**claims, **extra}, secret, algorithm="HS256")
+
+
+def bearer(value: str) -> dict:
+    return {"Authorization": f"Bearer {value}"}
+
+
+@pytest.fixture
+def token_mode(settings):
+    settings.environment = "production"
+    settings.auth_mode = "token"
+    settings.auth_jwt_secret = SECRET
+    return settings
+
+
+def test_a_valid_token_signs_in_and_the_role_comes_from_our_records(client, token_mode):
+    # The token claims to be an admin; only the users table decides the role.
+    me = client.get("/me", headers=bearer(token(role="ADMIN", app_metadata={"role": "ADMIN"})))
+    assert me.status_code == 200 and me.json()["role"] == "MEDICAL_OFFICER"
+    assert client.get("/submissions", headers=bearer(token("desk@example.test"))).status_code == 403
+    assert client.get("/me", headers=bearer(token("OFFICER@example.test"))).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Authorization": "Basic abc"},
+        bearer("not-a-token"),
+        bearer(token(secret="another-secret-that-is-also-long-enough-1")),
+        bearer(token(minutes=-5)),
+        bearer(token(aud="someone-else")),
+        bearer(jwt.encode({"email": "officer@example.test", "aud": "authenticated"}, SECRET)),
+        bearer(
+            jwt.encode(
+                {"email": "officer@example.test", "aud": "authenticated", "exp": 9999999999},
+                "",
+                algorithm="none",
+            )
+        ),
+    ],
+    ids=[
+        "none",
+        "basic",
+        "garbage",
+        "wrong-secret",
+        "expired",
+        "wrong-audience",
+        "no-expiry",
+        "unsigned",
+    ],
+)
+def test_bad_tokens_are_refused(client, token_mode, headers):
+    response = client.get("/me", headers=headers)
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_token_mode_ignores_the_development_header_and_unknown_people(client, token_mode):
+    assert client.get("/me", headers=OFFICER).status_code == 401
+    assert client.get("/me", headers=bearer(token("stranger@example.test"))).status_code == 403
+    assert client.get("/dev/users").status_code == 404
+
+
+def test_the_app_refuses_unsafe_sign_in_settings():
+    check_auth_settings(Settings(environment="local", auth_mode="dev"))
+    check_auth_settings(
+        Settings(environment="production", auth_mode="token", auth_jwt_secret=SECRET)
+    )
+    for bad in (
+        Settings(environment="production", auth_mode="dev"),
+        Settings(environment="production", auth_mode="token", auth_jwt_secret="short"),
+        Settings(environment="local", auth_mode="none"),
+    ):
+        with pytest.raises(RuntimeError):
+            check_auth_settings(bad)
+
+
+def test_every_response_carries_security_headers_and_a_request_id(client):
+    response = client.get("/health")
+    assert response.json() == {"status": "ok", "version": "0.1.0"}
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["content-security-policy"].startswith("default-src 'none'")
+    assert response.headers["cache-control"] == "no-store"
+    assert len(response.headers["x-request-id"]) == 32
+
+    kept = client.get("/health", headers={"X-Request-ID": "trace-1234-abcd"})
+    assert kept.headers["x-request-id"] == "trace-1234-abcd"
+    replaced = client.get("/health", headers={"X-Request-ID": "bad id with spaces"})
+    assert replaced.headers["x-request-id"] != "bad id with spaces"
+    denied = client.get("/submissions", headers={"X-Dev-User": "desk@example.test"})
+    assert denied.status_code == 403 and "x-request-id" in denied.headers
+
+
+def test_request_log_line_has_the_path_but_not_the_query(client, caplog):
+    with caplog.at_level(logging.INFO, logger="preauth.request"):
+        client.get("/submissions?status=READY_FOR_REVIEW&note=secret-text", headers=OFFICER)
+    (record,) = [r for r in caplog.records if r.name == "preauth.request"]
+    line = json.loads(observability.JsonFormatter().format(record))
+    assert line["path"] == "/submissions" and line["status"] == 200 and line["method"] == "GET"
+    assert "secret-text" not in json.dumps(line)
+    assert {"at", "level", "request_id", "ms"} <= set(line)
+
+
+def test_saved_answers_are_reused_and_never_fetched_when_told_not_to(
+    tmp_path, settings, monkeypatch
+):
+    settings.vision_cache_dir = tmp_path
+    settings.gemini_model = "model-a"
+    answer = reading.PageCandidate(doc_type="id_card", fields=[], bill_rows=[])
+    asked = []
+
+    def fake(image, mime, s):
+        asked.append(s.gemini_model)
+        return answer, {"promptTokenCount": 900, "candidatesTokenCount": 40}
+
+    monkeypatch.setattr(reading, "ask_model", fake)
+    calls: list[reading.ModelCall] = []
+    assert reading.vision(b"img-1", "image/png", settings, b"file", 2, calls) == answer
+    # Same file and page, rendered differently: the saved answer is found, nothing is asked.
+    assert reading.vision(b"img-2", "image/png", settings, b"file", 2, calls) == answer
+    assert asked == ["model-a"]
+    assert [(c.outcome, c.prompt_tokens, c.output_tokens) for c in calls] == [
+        ("ok", 900, 40),
+        ("saved_answer", None, None),
+    ]
+
+    settings.vision_saved_answers_only = True
+    with pytest.raises(reading.ReadError, match="^no_saved_answer$"):
+        reading.vision(b"img", "image/png", settings, b"file", 3, calls)
+    assert asked == ["model-a"]
+
+
+def test_a_busy_model_is_retried_then_the_fallback_is_used_and_all_attempts_are_logged(
+    settings, monkeypatch
+):
+    settings.gemini_model, settings.gemini_fallback_model = "first", "second"
+    answer = reading.PageCandidate(doc_type="other", fields=[], bill_rows=[])
+
+    def fake(image, mime, s):
+        if s.gemini_model == "first":
+            raise reading.ReadError("gemini_http_503")
+        return answer, {}
+
+    monkeypatch.setattr(reading, "ask_model", fake)
+    monkeypatch.setattr(reading, "sleep", lambda _: None)
+    calls: list[reading.ModelCall] = []
+    assert reading.vision(b"img", "image/png", settings, calls=calls) == answer
+    assert [(c.model, c.outcome) for c in calls] == [
+        ("first", "gemini_http_503"),
+        ("first", "gemini_http_503"),
+        ("second", "ok"),
+    ]
+
+    def refused(image, mime, s):
+        raise reading.ReadError("gemini_http_429")
+
+    monkeypatch.setattr(reading, "ask_model", refused)
+    calls.clear()
+    with pytest.raises(reading.ReadError, match="gemini_http_429"):
+        reading.vision(b"img", "image/png", settings, calls=calls)
+    assert len(calls) == 1  # a quota refusal is not retried

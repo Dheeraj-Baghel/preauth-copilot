@@ -18,7 +18,15 @@ class Settings(BaseSettings):
 
     # "dev" trusts an X-Dev-User header and is refused outside local/test.
     # Real sign-in (Supabase JWT) replaces it in Phase 6.
+    # "token" checks a signed sign-in token (see auth.py) and is the mode to deploy with.
     auth_mode: str = "dev"
+    auth_jwt_secret: str = ""
+    auth_jwt_audience: str = "authenticated"
+
+    # Logs as one JSON object per line (for a collector) instead of plain text.
+    log_json: bool = False
+    # Unhandled errors go to Sentry when set. Off when empty.
+    sentry_dsn: str = ""
 
     # Uploads
     max_upload_mb: int = 15
@@ -39,6 +47,8 @@ class Settings(BaseSettings):
     gemini_fallback_model: str = "gemini-3.1-flash-lite"  # used when the first is busy
     # Evaluation only: keep model answers on disk so re-runs cost no quota. Off when empty.
     vision_cache_dir: Path | None = None
+    # Never call the hosted model; use saved answers or report the page as unread.
+    vision_saved_answers_only: bool = False
     # Green-lane cases still need one human click unless this is switched on.
     auto_approve_green_lane: bool = False
 

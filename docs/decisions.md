@@ -19,3 +19,6 @@
 | 15 | Cover facts come from the insurer's member record, not the hospital's form | The hospital is not the source of truth for the policy | Needs the member record to exist |
 | 16 | The rule engine is the same code that produced the answer keys | One definition of the rules; tests replay all 100 stage answers | Agreement shows the wiring is right, not that the rules match a real contract |
 | 17 | Automatic approval of green cases is not built | Reading accuracy has only been measured on a handful of clean synthetic cases | Every case needs at least one click |
+| 18 | Model calls are logged in our own table (model, time, outcome, tokens), not a hosted tracing service | No account, no page content leaves, and the numbers sit next to the cases | No trace viewer; a hosted tool could be added behind the same call |
+| 19 | CI replays saved model answers instead of calling the model | No key in CI, no quota, and the same answers every run, so a failure means our code changed | Does not notice the model itself getting better or worse |
+| 20 | A sign-in token proves identity only; the role is read from our users table | A token cannot grant itself access | Users must be registered with the insurer first |
