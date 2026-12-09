@@ -83,7 +83,7 @@ def load_samples(case_ids: list[str]) -> None:
                     cases.create_submission(
                         session, get_storage(), settings, case, stage, files, desk
                     )
-            session.commit()
+                session.commit()
             print(f"{case_id} uploaded as {case.ref}")
 
 

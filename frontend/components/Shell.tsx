@@ -33,9 +33,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
 
+  // Also runs when the sign-in ends while the app is open (expired, or signed out).
   useEffect(() => {
     if (!savedUser()) router.replace("/login");
-  }, [router]);
+  }, [router, user]);
 
   if (!user) return null;
   const staff = STAFF.includes(user.role);

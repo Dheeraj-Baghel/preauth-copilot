@@ -47,8 +47,11 @@ def deadline_for(stage: Stage, received_at: datetime, settings: Settings) -> dat
 
 
 def _store_documents(
-    session: Session, storage: Storage, submission: Submission, uploads: list[CheckedUpload]
+    storage: Storage, submission: Submission, uploads: list[CheckedUpload]
 ) -> list[Document]:
+    """Save the files and return their records, not yet added to the session. Callers do
+    this before the session writes anything: database-backed storage saves through its own
+    connection, and SQLite allows only one writer at a time."""
     documents = []
     for upload in uploads:
         document_id = uuid.uuid4()
@@ -63,7 +66,6 @@ def _store_documents(
             sha256=upload.sha256,
             storage_key=key,
         )
-        session.add(document)
         documents.append(document)
     return documents
 
@@ -85,6 +87,8 @@ def create_submission(
     stage: Stage,
     uploads: list[CheckedUpload],
     actor: User,
+    *,
+    new_case: bool = False,
 ) -> Submission:
     received_at = utcnow()
     submission = Submission(
@@ -95,8 +99,14 @@ def create_submission(
         received_at=received_at,
         deadline_at=deadline_for(stage, received_at, settings),
     )
+    documents = _store_documents(storage, submission, uploads)
+    if new_case:
+        session.add(case)
+        session.flush()
+        audit.record(session, "case.created", "case", case.id, case_id=case.id, actor=actor)
     session.add(submission)
-    documents = _store_documents(session, storage, submission, uploads)
+    session.flush()
+    session.add_all(documents)
     _queue_processing(session, submission, settings)
     audit.record(
         session,
@@ -126,10 +136,7 @@ def create_case(
     **details: str | None,
 ) -> Case:
     case = Case(id=uuid.uuid4(), ref=new_case_ref(), created_by=actor.id, **details)
-    session.add(case)
-    session.flush()
-    audit.record(session, "case.created", "case", case.id, case_id=case.id, actor=actor)
-    create_submission(session, storage, settings, case, stage, uploads, actor)
+    create_submission(session, storage, settings, case, stage, uploads, actor, new_case=True)
     return case
 
 
@@ -147,7 +154,8 @@ def add_documents(
     """
     if submission.status in FINAL:
         raise HTTPException(status.HTTP_409_CONFLICT, "This submission is already decided")
-    documents = _store_documents(session, storage, submission, uploads)
+    documents = _store_documents(storage, submission, uploads)
+    session.add_all(documents)
     submission.status = SubmissionStatus.RECEIVED
     _queue_processing(session, submission, settings)
     audit.record(

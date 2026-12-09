@@ -23,6 +23,12 @@ export interface User {
   role: Role;
 }
 
+export interface DemoSession {
+  token: string;
+  expires_at: string;
+  user: User;
+}
+
 export interface Field {
   id: string;
   name: string;
@@ -210,24 +216,43 @@ export interface Metrics {
 
 const USER_KEY = "preauth.devUser";
 
-export function savedUser(): User | null {
+// Who is signed in, kept in the browser. On a deployment it carries a signed token that
+// expires; in local development it is just the chosen seeded user.
+interface Session extends User {
+  token?: string;
+  expires_at?: string;
+}
+
+function savedSession(): Session | null {
   if (typeof window === "undefined") return null;
   try {
-    return JSON.parse(window.localStorage.getItem(USER_KEY) ?? "null");
+    const session: Session | null = JSON.parse(window.localStorage.getItem(USER_KEY) ?? "null");
+    if (session?.expires_at && new Date(session.expires_at).getTime() <= Date.now()) {
+      window.localStorage.removeItem(USER_KEY); // the sign-in has run out
+      return null;
+    }
+    return session;
   } catch {
     return null;
   }
 }
 
-export function saveUser(user: User | null) {
-  if (user) window.localStorage.setItem(USER_KEY, JSON.stringify(user));
-  else window.localStorage.removeItem(USER_KEY);
+export function savedUser(): User | null {
+  return savedSession();
+}
+
+export function saveUser(user: User | null, token?: string, expiresAt?: string) {
+  if (user) {
+    const session: Session = { ...user, token, expires_at: expiresAt };
+    window.localStorage.setItem(USER_KEY, JSON.stringify(session));
+  } else window.localStorage.removeItem(USER_KEY);
   window.dispatchEvent(new Event("storage")); // same-tab listeners
 }
 
 function headers(): Record<string, string> {
-  const user = savedUser();
-  return user ? { "X-Dev-User": user.email } : {};
+  const session = savedSession();
+  if (!session) return {};
+  return session.token ? { Authorization: `Bearer ${session.token}` } : { "X-Dev-User": session.email };
 }
 
 async function fail(response: Response): Promise<never> {
@@ -241,6 +266,9 @@ async function fail(response: Response): Promise<never> {
   } catch {
     // keep the status text
   }
+  // The server no longer accepts this sign-in (expired, or the app was redeployed).
+  // Signing out here makes the app shell send the person back to the sign-in page.
+  if (response.status === 401 && savedSession()) saveUser(null);
   throw new Error(message);
 }
 

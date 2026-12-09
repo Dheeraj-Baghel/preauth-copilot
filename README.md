@@ -144,6 +144,24 @@ npm install && npm run dev          # http://localhost:3000
 cache in `backend/var/vision_cache` is filled by `evals/case_eval.py`; without it the worker
 calls the hosted model. The screens are described in [frontend/README.md](frontend/README.md).
 
+## Deployment
+
+| Part | Where | Notes |
+|---|---|---|
+| Database and uploaded files | Supabase Postgres | Files are kept as rows, because the backend host has no lasting disk |
+| API and worker | Hugging Face Space (Docker) | `deploy/Dockerfile`, `deploy/start.sh`; includes Poppler and Tesseract |
+| Web app | Vercel | Root directory `frontend`, with `BACKEND_URL` set to the Space's address |
+
+```sh
+cd backend && uv run --with huggingface_hub python ../deploy/hf_space.py
+```
+
+The script reads `HF_TOKEN`, `DATABASE_URL_DEPLOY` and `GEMINI_API_KEY` from `.env`, stores
+them as Space secrets and uploads the backend. On start the container updates the database,
+adds the starting records and runs the worker beside the API. The deployed demo signs people
+in by role with signed, expiring tokens and no password (see
+[docs/security.md](docs/security.md)), and caps pages sent to the hosted model per day.
+
 ## Roadmap
 
 - [x] Phase 0: repository, backend skeleton, CI
@@ -153,4 +171,4 @@ calls the hosted model. The screens are described in [frontend/README.md](fronte
 - [x] Phase 4: the four checks, lane routing, draft reply, reviewer corrections
 - [x] Phase 5: web app (inbox, case review, policies, dashboard)
 - [x] Phase 6: token sign-in on the API, security headers, structured logs, model-call log, reading check in CI (web sign-in screen still to connect)
-- [ ] Phase 7: deployment
+- [ ] Phase 7: deployment (packaged; waiting for account keys)

@@ -34,12 +34,19 @@ that from the start.
 | `token` | `Authorization: Bearer` token signed by the sign-in provider (HS256, shared secret, fixed algorithm, audience and expiry required) | Anywhere; the mode to deploy with |
 | `dev` | A header names a seeded user; with no header nobody is signed in | Local and test only. The app refuses to start with it elsewhere (tested) |
 
+**Public demo.** With `DEMO_SIGN_IN=true` (token mode only), the API itself issues an
+8-hour signed token for the demo account of a chosen role, with no password. This is a
+deliberate hole for a demonstration on synthetic data: anyone with the link can be any
+role. What it keeps is everything behind sign-in working as it would for real: every request
+carries an expiring signed token, roles are enforced on the server, and each sign-in is in
+the audit trail. It must be off wherever real data is held.
+
 The app also refuses to start in `token` mode with a secret shorter than 32 characters.
 Tests cover expired, unsigned (`alg: none`), wrong-secret, wrong-audience and no-expiry
 tokens, and a valid token for someone not in the users table (refused with 403).
 
-Not done: the web app's sign-in screen still uses the development mode. Connecting it to a
-sign-in provider needs a project with that provider. Tokens signed with public-key
+Not done: sign-in through an identity provider for named staff. The web app signs in
+through the demo route above (deployed) or the development mode (local). Tokens signed with public-key
 algorithms (which newer Supabase projects use) would need the provider's key set instead of
 a shared secret.
 
@@ -107,7 +114,7 @@ Every response has `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, a
 2. A hospital desk user is not tied to one hospital; reading is blocked for that role instead.
 3. No rate limiting on requests. There is a daily cap on pages sent to the hosted model
    (`MAX_MODEL_PAGES_PER_DAY`), which protects the quota but not the server.
-4. Files are stored unencrypted on local disk in this build; a deployment would use
-   encrypted object storage.
+4. Files are stored on local disk (local) or as rows in the database (deployed demo). A
+   real deployment would use encrypted object storage.
 5. No retention or deletion schedule for documents.
 6. No automated dependency or secret scanning in CI.

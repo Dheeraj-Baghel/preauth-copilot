@@ -266,3 +266,28 @@ def test_files_can_be_kept_in_the_database(session_factory):
     assert storage.read("case/submission/file.pdf") == b"%PDF-1.7 second"
     with pytest.raises(FileNotFoundError):
         storage.read("missing")
+
+
+def test_the_whole_upload_and_read_path_works_with_files_in_the_database(
+    client, session_factory, new_case
+):
+    from preauth_backend.main import app
+    from preauth_backend.storage import DatabaseStorage, get_storage
+    from preauth_backend.worker import run_once
+
+    storage = DatabaseStorage(session_factory)
+    app.dependency_overrides[get_storage] = lambda: storage
+    case = new_case()
+    document = case["submissions"][0]["documents"][0]
+    more = client.post(
+        f"/cases/{case['id']}/submissions",
+        files=[("files", ("bill.pdf", b"%PDF-1.7 not a real bill", "application/pdf"))],
+        data={"stage": "DISCHARGE"},
+    )
+    assert more.status_code == 201
+    assert run_once(session_factory, storage, "w") and run_once(session_factory, storage, "w")
+
+    page = client.get(f"/documents/{document['id']}/pages/1")
+    assert page.status_code == 200 and page.content.startswith(b"\x89PNG")
+    events = [e["action"] for e in client.get(f"/cases/{case['id']}/audit").json()]
+    assert events[:2] == ["case.created", "submission.received"]

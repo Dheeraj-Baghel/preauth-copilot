@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MotionConfig, motion, type Variants } from "motion/react";
-import { STAFF, saveUser, type Role, type User } from "@/lib/api";
+import { api, STAFF, saveUser, type DemoSession, type Role, type User } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
 import { ErrorNote } from "@/components/bits";
 import { ThemeToggle } from "@/components/Theme";
@@ -89,13 +89,33 @@ function home(user: User): string {
 export function SignIn() {
   const router = useRouter();
   const as = useSearchParams().get("as");
-  const { data: users, error } = useApi<User[]>("/dev/users");
+  // How this installation signs people in: "dev" on a developer's machine, "demo" on the
+  // public demo (a signed, expiring token per role), "token" where a provider handles it.
+  const { data: options, error: optionsError } = useApi<{ mode: string }>("/auth/options");
+  const mode = options?.mode;
+  const { data: users, error: usersError } = useApi<User[]>(mode === "dev" ? "/dev/users" : null);
   const [entering, setEntering] = useState<Role | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const error = optionsError ?? usersError;
 
-  function enter(user: User) {
-    setEntering(user.role);
-    saveUser(user);
-    router.replace(home(user));
+  async function enter(role: Role) {
+    setEntering(role);
+    setFailed(null);
+    try {
+      if (mode === "demo") {
+        const session = await api<DemoSession>("/auth/demo", { method: "POST", body: JSON.stringify({ role }) });
+        saveUser(session.user, session.token, session.expires_at);
+        router.replace(home(session.user));
+      } else {
+        const user = users?.find((u) => u.role === role);
+        if (!user) throw new Error("No account for this role");
+        saveUser(user);
+        router.replace(home(user));
+      }
+    } catch (e) {
+      setFailed(e instanceof Error ? e.message : String(e));
+      setEntering(null);
+    }
   }
 
   // A link can name the account to use, which the automated checks rely on.
@@ -157,7 +177,7 @@ export function SignIn() {
 
             <div className="mt-8 grid gap-4 sm:grid-cols-2">
               {ROLES.map((r) => {
-                const user = users?.find((u) => u.role === r.role);
+                const user = mode === "demo" || users?.some((u) => u.role === r.role);
                 const busy = entering === r.role;
                 return (
                   <motion.button
@@ -166,7 +186,7 @@ export function SignIn() {
                     whileHover={user ? { y: -4 } : undefined}
                     whileTap={user ? { scale: 0.98 } : undefined}
                     disabled={!user || entering !== null}
-                    onClick={() => user && enter(user)}
+                    onClick={() => void enter(r.role)}
                     className="group relative flex gap-4 rounded-2xl border border-slate-200/80 bg-white/70 p-5 text-left shadow-sm backdrop-blur-md hover:border-emerald-500 hover:bg-white hover:shadow-xl hover:shadow-emerald-900/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${r.tile}`}>
@@ -200,10 +220,20 @@ export function SignIn() {
             </div>
 
             <motion.div variants={ITEM} className="mt-6 space-y-2">
-              <ErrorNote message={error ? `The sign-in service cannot be reached (${error}). Is the backend running?` : null} />
+              <ErrorNote
+                message={
+                  error
+                    ? `The sign-in service cannot be reached (${error}). It may be waking up; try again in a minute.`
+                    : failed
+                      ? `Sign-in did not work: ${failed}`
+                      : mode === "token"
+                        ? "Sign-in for this installation is handled by your organisation and is not set up here."
+                        : null
+                }
+              />
               <p className="max-w-2xl text-sm text-slate-500">
-                This is demo access: there is no password, and every case is made up. Sign-in with your own email
-                and password is switched on when the app is deployed.
+                This is demo access: there is no password, and every case is made up. An insurer running this
+                for real would sign its own staff in with their work accounts.
               </p>
             </motion.div>
           </motion.div>
