@@ -84,3 +84,28 @@ body {
   background: var(--page);
   color: var(--ink);
 }
+
+/* Every button and link eases between its normal and hover colours, and buttons dip
+   slightly when pressed. In the base layer so any utility class can still override it. */
+@layer base {
+  button,
+  a {
+    transition:
+      color 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      box-shadow 200ms ease,
+      transform 200ms ease;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Links to a place on the same page glide there instead of jumping. */
+    html {
+      scroll-behavior: smooth;
+    }
+
+    button:not(:disabled):active {
+      transform: scale(0.97);
+    }
+  }
+}

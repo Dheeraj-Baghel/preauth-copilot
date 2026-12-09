@@ -3,14 +3,15 @@ import { ThemeToggle } from "@/components/Theme";
 import { CasePreview } from "@/components/home/CasePreview";
 import { MotionRoot, Reveal, ScrollProgress, Stagger, StaggerItem } from "@/components/home/Motion";
 import { PaperField } from "@/components/home/PaperField";
+import { SectionNav } from "@/components/home/SectionNav";
 
 // The public homepage: what the app is for and how it works. Nothing here is live data.
 
-const SECTIONS = [
-  ["#problem", "The problem"],
-  ["#how", "How it works"],
-  ["#lanes", "Three lanes"],
-  ["#trust", "Who decides"],
+const SECTIONS: [id: string, label: string][] = [
+  ["problem", "The problem"],
+  ["how", "How it works"],
+  ["lanes", "Three lanes"],
+  ["trust", "Who decides"],
 ];
 
 function Eyebrow({ children }: { children: React.ReactNode }) {
@@ -96,16 +97,10 @@ export default function HomePage() {
     <div className="bg-white text-base text-slate-700">
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-8 px-5 py-3">
-          <a href="#top" className="text-lg font-semibold text-slate-900">
+          <a href="#top" className="text-lg font-semibold text-slate-900 hover:text-emerald-700">
             PreAuth Copilot
           </a>
-          <nav className="hidden gap-6 text-sm text-slate-600 md:flex">
-            {SECTIONS.map(([href, label]) => (
-              <a key={href} href={href} className="hover:text-slate-900">
-                {label}
-              </a>
-            ))}
-          </nav>
+          <SectionNav sections={SECTIONS} />
           <div className="ml-auto flex items-center gap-3">
             <span className="hidden rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 sm:inline">Synthetic data</span>
             <ThemeToggle />
@@ -137,8 +132,11 @@ export default function HomePage() {
               </StaggerItem>
               <StaggerItem className="mt-8 flex flex-wrap items-center gap-4">
                 <EnterButton large />
-                <a href="#how" className="font-medium text-slate-700 underline-offset-4 hover:underline">
-                  See how it works
+                <a href="#how" className="group rounded-md px-3 py-3 font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900">
+                  See how it works{" "}
+                  <span aria-hidden className="inline-block transition-transform duration-200 group-hover:translate-y-1">
+                    ↓
+                  </span>
                 </a>
               </StaggerItem>
             </Stagger>
