@@ -225,3 +225,44 @@ def test_daily_limit_on_live_reading_spares_saved_answers(
     assert len(asked) == 2
     assert [p["model"] for p in again[:2]] == ["saved_answer", "saved_answer"]
     assert client.get("/metrics").json()["model_calls"] == 2
+
+
+def test_demo_sign_in_issues_a_real_token_only_where_switched_on(client, token_mode):
+    no_user = {"X-Dev-User": ""}
+    assert client.get("/auth/options").json() == {"mode": "token"}
+    assert (
+        client.post("/auth/demo", json={"role": "SUPERVISOR"}, headers=no_user).status_code == 404
+    )
+
+    token_mode.demo_sign_in = True
+    assert client.get("/auth/options").json() == {"mode": "demo"}
+    session = client.post("/auth/demo", json={"role": "SUPERVISOR"}, headers=no_user).json()
+    assert session["user"]["role"] == "SUPERVISOR"
+    assert client.get("/me", headers=bearer(session["token"])).json()["role"] == "SUPERVISOR"
+    assert client.get("/submissions", headers=bearer(session["token"])).status_code == 200
+
+    desk = client.post("/auth/demo", json={"role": "HOSPITAL_DESK"}, headers=no_user).json()
+    assert client.get("/submissions", headers=bearer(desk["token"])).status_code == 403
+    assert client.post("/auth/demo", json={"role": "OWNER"}, headers=no_user).status_code == 422
+
+    claims = jwt.decode(session["token"], SECRET, algorithms=["HS256"], audience="authenticated")
+    lifetime = datetime.fromtimestamp(claims["exp"], UTC) - datetime.now(UTC)
+    assert timedelta(hours=7) < lifetime <= timedelta(hours=8)
+
+
+def test_demo_sign_in_is_off_in_development_mode_and_needs_token_mode(client):
+    assert client.get("/auth/options").json() == {"mode": "dev"}
+    assert client.post("/auth/demo", json={"role": "ADMIN"}).status_code == 404
+    with pytest.raises(RuntimeError):
+        check_auth_settings(Settings(environment="local", auth_mode="dev", demo_sign_in=True))
+
+
+def test_files_can_be_kept_in_the_database(session_factory):
+    from preauth_backend.storage import DatabaseStorage
+
+    storage = DatabaseStorage(session_factory)
+    storage.save("case/submission/file.pdf", b"%PDF-1.7 first")
+    storage.save("case/submission/file.pdf", b"%PDF-1.7 second")  # same key: replaced
+    assert storage.read("case/submission/file.pdf") == b"%PDF-1.7 second"
+    with pytest.raises(FileNotFoundError):
+        storage.read("missing")

@@ -214,3 +214,17 @@ class Metrics(BaseModel):
     median_model_seconds: float | None
     model_prompt_tokens: int
     model_output_tokens: int
+
+
+class SignInOptions(BaseModel):
+    mode: str  # "dev", "demo" or "token"
+
+
+class DemoSignIn(BaseModel):
+    role: Role
+
+
+class DemoSession(BaseModel):
+    token: str
+    expires_at: datetime
+    user: UserOut

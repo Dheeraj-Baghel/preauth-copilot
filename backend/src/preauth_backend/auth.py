@@ -6,10 +6,13 @@ Two ways to sign in:
   sign-in provider (Supabase Auth signs with the project's secret, HS256). The token
   proves the email address; the role comes from our own users table, never from the
   token. This is the mode to deploy with.
+  With DEMO_SIGN_IN on, our own API also issues such tokens for the four demo accounts,
+  so a public demo needs no passwords but still runs on real, expiring sign-ins.
 - "dev": the X-Dev-User header names a seeded user. Only allowed when the app runs
   locally or under test; the app refuses to start with it anywhere else.
 """
 
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 import jwt
@@ -45,6 +48,28 @@ def check_auth_settings(settings: Settings) -> None:
             raise RuntimeError("AUTH_MODE=token needs AUTH_JWT_SECRET of 32 characters or more")
     else:
         raise RuntimeError(f"Unknown AUTH_MODE {settings.auth_mode!r}")
+    if settings.demo_sign_in and settings.auth_mode != "token":
+        raise RuntimeError("DEMO_SIGN_IN needs AUTH_MODE=token")
+
+
+def sign_in_mode(settings: Settings) -> str:
+    """How the web app should offer sign-in: "dev", "demo", or "token" (a provider)."""
+    if settings.auth_mode == "token":
+        return "demo" if settings.demo_sign_in else "token"
+    return "dev"
+
+
+def issue_demo_token(user: User, settings: Settings) -> tuple[str, datetime]:
+    """A signed, expiring token for a demo account, checked like any other token."""
+    expires = datetime.now(UTC) + timedelta(hours=settings.demo_token_hours)
+    claims = {
+        "sub": str(user.id),
+        "email": user.email,
+        "aud": settings.auth_jwt_audience,
+        "iat": datetime.now(UTC),
+        "exp": expires,
+    }
+    return jwt.encode(claims, settings.auth_jwt_secret, algorithm="HS256"), expires
 
 
 def email_from_token(authorization: str | None, settings: Settings) -> str:

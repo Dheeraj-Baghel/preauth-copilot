@@ -21,7 +21,9 @@ def normalise_url(url: str) -> str:
 def make_engine(url: str) -> Engine:
     url = normalise_url(url)
     if not url.startswith("sqlite"):
-        return create_engine(url, pool_pre_ping=True)
+        # No server-side prepared statements: connection poolers in front of Postgres
+        # (as hosted databases use) hand each statement to a different connection.
+        return create_engine(url, pool_pre_ping=True, connect_args={"prepare_threshold": None})
 
     path = url.removeprefix("sqlite:///")
     if path and path != ":memory:":

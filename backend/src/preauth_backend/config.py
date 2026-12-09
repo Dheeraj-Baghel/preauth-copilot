@@ -13,6 +13,8 @@ class Settings(BaseSettings):
 
     environment: str = "local"
     database_url: str = "sqlite:///./var/preauth.db"
+    # "local" keeps uploads in storage_dir; "database" keeps them in the database.
+    storage_backend: str = "local"
     storage_dir: Path = Path("var/storage")
     reference_dir: Path = REPO_ROOT / "data" / "reference"
 
@@ -22,6 +24,10 @@ class Settings(BaseSettings):
     auth_mode: str = "dev"
     auth_jwt_secret: str = ""
     auth_jwt_audience: str = "authenticated"
+    # Public demo: anyone may sign in as the demo account of a role, with no password.
+    # The sign-in is still a signed, expiring token. Needs AUTH_MODE=token.
+    demo_sign_in: bool = False
+    demo_token_hours: int = 8
 
     # Logs as one JSON object per line (for a collector) instead of plain text.
     log_json: bool = False

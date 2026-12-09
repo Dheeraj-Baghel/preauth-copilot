@@ -8,8 +8,15 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from .. import reading
-from ..auth import STAFF, current_user, dev_auth_allowed, require
+from .. import audit, reading
+from ..auth import (
+    STAFF,
+    current_user,
+    dev_auth_allowed,
+    issue_demo_token,
+    require,
+    sign_in_mode,
+)
 from ..cases import FINAL
 from ..models import (
     DecisionAction,
@@ -21,7 +28,7 @@ from ..models import (
     User,
     utcnow,
 )
-from ..schemas import Metrics, UserOut
+from ..schemas import DemoSession, DemoSignIn, Metrics, SignInOptions, UserOut
 from .deps import SessionDep, SettingsDep, StorageDep
 
 router = APIRouter(tags=["system"])
@@ -31,6 +38,26 @@ Staff = Annotated[User, Depends(require(*STAFF))]
 @router.get("/me", response_model=UserOut)
 def me(user: Annotated[User, Depends(current_user)]):
     return user
+
+
+@router.get("/auth/options", response_model=SignInOptions)
+def sign_in_options(settings: SettingsDep):
+    return SignInOptions(mode=sign_in_mode(settings))
+
+
+@router.post("/auth/demo", response_model=DemoSession)
+def demo_sign_in(data: DemoSignIn, session: SessionDep, settings: SettingsDep):
+    """Sign in as the demo account of a role. Only where the demo is switched on."""
+    if sign_in_mode(settings) != "demo":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    user = session.scalar(
+        select(User).where(User.role == data.role, User.is_active).order_by(User.created_at)
+    )
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No demo account for this role")
+    token, expires = issue_demo_token(user, settings)
+    audit.record(session, "demo.signed_in", "user", user.id, actor=user)
+    return DemoSession(token=token, expires_at=expires, user=UserOut.model_validate(user))
 
 
 @router.get("/dev/users", response_model=list[UserOut])

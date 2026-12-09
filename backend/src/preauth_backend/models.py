@@ -22,6 +22,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     TypeDecorator,
@@ -335,6 +336,16 @@ class Decision(Base):
     @property
     def approved_amount_inr(self) -> Decimal | None:
         return paise_to_inr(self.approved_paise)
+
+
+class StoredFile(Base):
+    """An uploaded file kept in the database. Used where the host has no lasting disk."""
+
+    __tablename__ = "stored_files"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class ModelCall(Base):
