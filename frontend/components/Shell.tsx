@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { STAFF, saveUser, savedUser, type User } from "@/lib/api";
+import { ThemeToggle } from "./Theme";
 
 const ROLE: Record<string, string> = {
   HOSPITAL_DESK: "Hospital desk",
@@ -72,6 +73,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <span>
             {user.name} <span className="text-slate-400">· {ROLE[user.role]}</span>
           </span>
+          <ThemeToggle />
           <button
             className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100"
             onClick={() => {

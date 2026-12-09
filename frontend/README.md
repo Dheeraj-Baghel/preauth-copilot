@@ -31,6 +31,12 @@ npm run build
 
 ## Notes
 
+- Dark mode is a `dark` class on `<html>`, set before first paint by `ThemeScript` from the
+  saved choice or the device setting. `app/globals.css` turns each colour scale upside down
+  under that class, so screens need no per-element dark styles.
+- The homepage animates with Motion (`components/home/Motion.tsx`, `CasePreview.tsx`) and a
+  small three.js scene (`PaperField.tsx`). three.js is loaded only on wide screens, pauses
+  off screen, and everything honours the device's reduce-motion setting.
 - Sign-in keeps the chosen development user in the browser and sends it as a header. The
   backend refuses this outside local and test environments. Real sign-in replaces it in
   Phase 6.
