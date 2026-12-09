@@ -40,7 +40,7 @@ See [docs/architecture.md](docs/architecture.md) for the diagram and
 | Folder | Contents |
 |---|---|
 | `backend/` | FastAPI API, case pipeline and policy engine (Python, uv) |
-| `frontend/` | Next.js web app for reviewers (Phase 5) |
+| `frontend/` | Next.js web app for reviewers |
 | `datagen/` | Generator for the synthetic policies and hospital cases |
 | `data/` | Reference data and a small committed sample of generated cases |
 | `evals/` | Accuracy tests against known correct answers |
@@ -119,6 +119,30 @@ the software.
 Hosted reading sends page images to Google, so it is off by default and is for synthetic
 documents only. See [evals](evals/README.md) for how it is measured and what it gets wrong.
 
+## See it in the browser
+
+With the model's answers for ten synthetic cases cached locally, the whole flow runs without
+using any quota. Three terminals:
+
+```sh
+# 1. API (from backend/)
+uv run python -m preauth_backend.cli migrate
+uv run python -m preauth_backend.cli seed --verify-policies
+uv run python -m preauth_backend.cli load-samples PA-007 PA-001 PA-027 PA-020 PA-014
+uv run uvicorn preauth_backend.main:app --port 8000
+
+# 2. Worker (from backend/)
+SYNTHETIC_VISION_ENABLED=true VISION_CACHE_DIR=var/vision_cache \
+  uv run python -m preauth_backend.cli worker
+
+# 3. Web app (from frontend/)
+npm install && npm run dev          # http://localhost:3000
+```
+
+`load-samples` uploads each case as a hospital would, so the deadline clocks start then. The
+cache in `backend/var/vision_cache` is filled by `evals/case_eval.py`; without it the worker
+calls the hosted model. The screens are described in [frontend/README.md](frontend/README.md).
+
 ## Roadmap
 
 - [x] Phase 0: repository, backend skeleton, CI
@@ -126,6 +150,6 @@ documents only. See [evals](evals/README.md) for how it is measured and what it 
 - [x] Phase 2: database, API, job queue and worker
 - [x] Phase 3: document-reading MVP and synthetic smoke test
 - [x] Phase 4: the four checks, lane routing, draft reply, reviewer corrections
-- [ ] Phase 5: web app
+- [x] Phase 5: web app (inbox, case review, policies, dashboard)
 - [ ] Phase 6: security, monitoring, accuracy tests in CI
 - [ ] Phase 7: deployment
