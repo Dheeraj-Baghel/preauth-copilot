@@ -10,3 +10,6 @@
 | 6 | Hosted model behind a small interface, OCR on CPU | Runs on free tiers; the model can be swapped for a self-hosted one | Free-tier rate limits; demo cases are pre-processed |
 | 7 | Policies are converted to structured rules once and confirmed by a person | Cases then run against verified rules, not a fresh reading each time | A setup step for each new policy |
 | 8 | Synthetic data only | No privacy risk, and correct answers are known exactly | Accuracy on real documents is untested |
+| 9 | Money is stored as whole paise and sent as decimal strings | Floating point cannot hold rupee amounts exactly | Conversion at the edges of the API |
+| 10 | A reviewer can decide before the machine has finished, or after it failed | The deadline belongs to the person; the software must never block them | The pipeline has to check it is not overwriting a decision |
+| 11 | A query to the hospital does not move the deadline | No rule was found that allows a pause | Less time left after a slow reply |

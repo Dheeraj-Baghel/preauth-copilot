@@ -51,17 +51,49 @@ See [docs/architecture.md](docs/architecture.md) for the diagram and
 ```bash
 cd backend
 uv sync
-uv run uvicorn preauth_backend.main:app --reload   # http://127.0.0.1:8000/docs
+uv run python -m preauth_backend.cli migrate                  # create the tables (SQLite file)
+uv run python -m preauth_backend.cli seed --verify-policies   # dev users + the five sample policies
+uv run uvicorn preauth_backend.main:app --reload              # API at http://127.0.0.1:8000/docs
+uv run python -m preauth_backend.cli worker                   # in a second terminal
 uv run pytest
 ```
 
-Copy `.env.example` to `.env` first if you need to change a setting.
+Copy `.env.example` to `.env` first if you need to change a setting. Locally, requests are
+made as a seeded user named in the `X-Dev-User` header (`officer@example.test`,
+`supervisor@example.test`, `admin@example.test`, `desk@example.test`). This development
+sign-in is refused outside local and test environments.
+
+Upload a sample case:
+
+```bash
+curl -X POST http://127.0.0.1:8000/cases -H 'X-Dev-User: desk@example.test' \
+  -F stage=PRE_AUTH -F policy_id=FIC-CORE \
+  -F files=@../data/samples/PA-007/pre_auth/cashless_request.pdf \
+  -F files=@../data/samples/PA-007/pre_auth/admission_note.pdf
+```
+
+### API
+
+| Method and path | What it does | Who |
+|---|---|---|
+| `POST /cases` | Open a case with its first submission; the deadline clock starts | Hospital desk, staff |
+| `POST /cases/{id}/submissions` | Add a later submission, such as the discharge request | Hospital desk, staff |
+| `POST /submissions/{id}/documents` | Add documents, such as the reply to a query | Hospital desk, staff |
+| `GET /submissions` | Work list, most urgent deadline first, with filters | Staff |
+| `GET /cases/{id}` | Everything about a case | Staff |
+| `GET /documents/{id}/file` | The stored file | Staff |
+| `POST /submissions/{id}/decision` | Approve an amount, query the hospital, or refer | Medical officer, supervisor |
+| `GET /cases/{id}/audit` | Who did what, in order | Staff |
+| `GET /policies`, `GET /policies/{id}` | Policy products and their structured rules | Staff |
+| `POST /policies/{id}/verify` | Confirm the rules match the wording | Supervisor, admin |
+
+There is no reject action. A refusal is referred to the Claims Review Committee.
 
 ## Roadmap
 
 - [x] Phase 0: repository, backend skeleton, CI
 - [x] Phase 1: verified rules and synthetic data
-- [ ] Phase 2: database and API
+- [x] Phase 2: database, API, job queue and worker
 - [ ] Phase 3: document reading and extraction
 - [ ] Phase 4: the four checks and lane routing
 - [ ] Phase 5: web app

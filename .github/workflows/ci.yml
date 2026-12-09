@@ -17,4 +17,49 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: Tests on SQLite
+        run: uv run pytest -q
+
+  backend-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: preauth_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      PG_URL: postgresql://postgres:postgres@localhost:5432/preauth_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Migrations apply on Postgres and match the models
+        run: |
+          DATABASE_URL=$PG_URL uv run python -m preauth_backend.cli migrate
+          DATABASE_URL=$PG_URL uv run alembic check
+          DATABASE_URL=$PG_URL uv run alembic downgrade base
+      - name: Tests on Postgres
+        run: TEST_DATABASE_URL=$PG_URL uv run pytest -q
+
+  datagen:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: datagen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff check .
       - run: uv run pytest -q
