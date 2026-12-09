@@ -32,8 +32,9 @@ Three rules shape the design: the AI reads, plain code does the maths, and a per
 
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md) for the diagram and
-[docs/decisions.md](docs/decisions.md) for the trade-offs.
+See [docs/architecture.md](docs/architecture.md) for the diagram,
+[docs/decisions.md](docs/decisions.md) for the trade-offs and
+[docs/security.md](docs/security.md) for security and data handling.
 
 ## Repository layout
 
@@ -151,5 +152,5 @@ calls the hosted model. The screens are described in [frontend/README.md](fronte
 - [x] Phase 3: document-reading MVP and synthetic smoke test
 - [x] Phase 4: the four checks, lane routing, draft reply, reviewer corrections
 - [x] Phase 5: web app (inbox, case review, policies, dashboard)
-- [ ] Phase 6: security, monitoring, accuracy tests in CI
+- [x] Phase 6: token sign-in on the API, security headers, structured logs, model-call log, reading check in CI (web sign-in screen still to connect)
 - [ ] Phase 7: deployment

@@ -68,6 +68,22 @@ jobs:
       - run: uv run ruff check .
       - run: uv run pytest -q
 
+  reading-check:
+    # The whole pipeline on the six sample cases, with saved model answers (no key, no
+    # network): render, OCR, match, facts, checks. Fails on any wrong amount or easier lane.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils tesseract-ocr
+      - run: uv sync --locked
+      - run: >
+          uv run --locked python ../evals/case_eval.py --offline --min-agree 8
+          PA-001 PA-005 PA-007 PA-014 PA-020 PA-027
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
