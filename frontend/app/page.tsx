@@ -94,8 +94,8 @@ const PROMISES = [
 export default function HomePage() {
   return (
     <MotionRoot>
-    <div className="bg-white text-base text-slate-700">
-      <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-white/60 backdrop-blur-lg backdrop-saturate-150">
+    <div className="bg-white text-base text-slate-700 dark:bg-(--page)">
+      <header className="sticky top-0 z-20 border-b border-slate-200/70 bg-white/60 backdrop-blur-lg dark:bg-(--page)/60 backdrop-saturate-150">
         <div className="mx-auto flex max-w-6xl items-center gap-8 px-5 py-3">
           <a href="#top" className="text-lg font-semibold text-slate-900 hover:text-emerald-700">
             PreAuth Copilot
@@ -112,7 +112,7 @@ export default function HomePage() {
 
       <main id="top">
         {/* Hero */}
-        <section className="overflow-hidden border-b border-slate-200 bg-gradient-to-b from-slate-50 to-white">
+        <section className="overflow-hidden border-b border-slate-200 bg-gradient-to-b from-slate-50 to-white dark:to-(--page)">
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 lg:grid-cols-[6fr_7fr] lg:py-24">
             <Stagger className="relative z-10">
               <StaggerItem>

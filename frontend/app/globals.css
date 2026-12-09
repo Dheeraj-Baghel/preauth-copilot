@@ -20,7 +20,7 @@
 .dark {
   color-scheme: dark;
   /* A dark, muted teal-charcoal that sits with the green accents. */
-  --page: #0e1f26; /* page background */
+  --page: #0b0f19; /* page background */
   --ink: #dfe8eb;
 
   --color-white: #152c36; /* cards and other surfaces */
