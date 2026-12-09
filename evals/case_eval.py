@@ -4,9 +4,17 @@ model and OCR, run the four checks, and compare lane and amount with the answer 
 Run from backend/:
     SYNTHETIC_VISION_ENABLED=true uv run --locked python ../evals/case_eval.py PA-001 PA-007
 
-Options: --degraded uses the photographed-looking page images instead of the clean PDFs,
---verbose lists every value that needed review. Model answers are cached in
-backend/var/vision_cache, so a repeat run costs no quota. Synthetic documents only.
+Options:
+  --degraded      use the photographed-looking page images instead of the clean PDFs
+  --verbose       list every value that needed review
+  --offline       never call the hosted model: use the saved answers committed in
+                  evals/fixtures/model_answers (no key needed; this is what CI runs)
+  --min-agree N   fail unless at least N stages match the answer key
+
+The run always fails if any stage proposes an amount different from the answer key, or puts
+a case in an easier lane than the answer key does. Being held for a person is allowed.
+Live model answers are cached in backend/var/vision_cache, so a repeat run costs no quota.
+Synthetic documents only.
 """
 
 import json
@@ -31,6 +39,8 @@ from preauth_backend.worker import run_once
 OFFICER = {"X-Dev-User": "officer@example.test"}
 DESK = {"X-Dev-User": "desk@example.test"}
 STOP = ("gemini_http_401", "gemini_http_403", "gemini_http_429")
+LANES = ["GREEN", "AMBER", "RED"]
+SAVED_ANSWERS_MODEL = "gemini-flash-lite-latest"  # the model the saved answers came from
 
 
 def case_dir(case_id: str) -> Path:
@@ -59,13 +69,22 @@ def uploads(root: Path, truth: dict, stage: str, degraded: bool) -> list[Path]:
 
 
 def main() -> None:
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    degraded, verbose = "--degraded" in sys.argv, "--verbose" in sys.argv
+    argv = sys.argv[1:]
+    minimum = int(argv.pop(argv.index("--min-agree") + 1)) if "--min-agree" in argv else 0
+    args = [a for a in argv if not a.startswith("--")]
+    degraded, verbose, offline = (f in argv for f in ("--degraded", "--verbose", "--offline"))
     settings = get_settings()
-    if not settings.synthetic_vision_enabled or not settings.gemini_api_key:
+    if offline:
+        settings.synthetic_vision_enabled = True
+        settings.vision_saved_answers_only = True
+        settings.gemini_model = SAVED_ANSWERS_MODEL
+        settings.vision_cache_dir = REPO_ROOT / "evals" / "fixtures" / "model_answers"
+    elif not settings.synthetic_vision_enabled or not settings.gemini_api_key:
         raise SystemExit("Set SYNTHETIC_VISION_ENABLED=true and configure the Gemini key.")
-    settings.vision_cache_dir = Path("var/vision_cache").resolve()
+    else:
+        settings.vision_cache_dir = Path("var/vision_cache").resolve()
     agreed = total = 0
+    unsafe = []
     with TemporaryDirectory() as directory:
         settings.environment = "test"
         settings.auth_mode = "dev"
@@ -110,6 +129,9 @@ def main() -> None:
                     same = outcome["lane"] == expected["expected_lane"] and same_amount
                     total += 1
                     agreed += same
+                    easier = LANES.index(outcome["lane"]) < LANES.index(expected["expected_lane"])
+                    if (payable is not None and not same_amount) or easier:
+                        unsafe.append(f"{case_id} {stage}")
                     print(
                         json.dumps(
                             {
@@ -142,6 +164,10 @@ def main() -> None:
                     if set(issues) & set(STOP):
                         raise SystemExit("The model refused further calls; stopping.")
     print(f"{agreed}/{total} stages agree with the answer key (lane and amount)")
+    if unsafe:
+        raise SystemExit(f"UNSAFE: wrong amount or easier lane than the answer key: {unsafe}")
+    if agreed < minimum:
+        raise SystemExit(f"Only {agreed} stages agree; at least {minimum} expected.")
 
 
 if __name__ == "__main__":

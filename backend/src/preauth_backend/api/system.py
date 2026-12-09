@@ -16,6 +16,7 @@ from ..models import (
     Document,
     ExtractedField,
     FieldStatus,
+    ModelCall,
     Submission,
     User,
     utcnow,
@@ -86,6 +87,10 @@ def metrics(session: SessionDep, _: Staff):
     def count_fields(*conditions) -> int:
         return session.scalar(select(func.count()).select_from(ExtractedField).where(*conditions))
 
+    calls = session.scalars(select(ModelCall)).all()
+    live = [c for c in calls if c.outcome != "saved_answer"]
+    answered = [c.seconds for c in live if c.outcome == "ok"]
+
     return Metrics(
         open=len(open_),
         open_by_lane=lanes,
@@ -104,4 +109,10 @@ def metrics(session: SessionDep, _: Staff):
         values_read=count_fields(),
         values_confirmed_by_both_readers=count_fields(ExtractedField.status == FieldStatus.AUTO),
         values_corrected_by_reviewer=count_fields(ExtractedField.corrected_by.is_not(None)),
+        model_calls=len(live),
+        model_calls_failed=sum(c.outcome != "ok" for c in live),
+        model_answers_reused=len(calls) - len(live),
+        median_model_seconds=round(median(answered), 2) if answered else None,
+        model_prompt_tokens=sum(c.prompt_tokens or 0 for c in live),
+        model_output_tokens=sum(c.output_tokens or 0 for c in live),
     )

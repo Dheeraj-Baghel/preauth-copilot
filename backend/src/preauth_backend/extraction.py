@@ -10,7 +10,15 @@ from sqlalchemy.orm import Session
 
 from . import reading
 from .config import Settings
-from .models import BillLine, Document, ExtractedField, FieldStatus, Stage, inr_to_paise
+from .models import (
+    BillLine,
+    Document,
+    ExtractedField,
+    FieldStatus,
+    ModelCall,
+    Stage,
+    inr_to_paise,
+)
 
 TOTAL_LABELS = {
     "stated_total_inr": "grand total",
@@ -30,6 +38,7 @@ class Result:
     issues: list[str] = field(default_factory=list)
     proposed_rows: int = 0
     headings: list[tuple[int, str]] = field(default_factory=list)  # (top y, category)
+    calls: list[reading.ModelCall] = field(default_factory=list)
 
     def metadata(self) -> dict:
         return {
@@ -69,7 +78,7 @@ def read_page(
         result.issues.append(blocked)
         return result
     try:
-        candidate = reading.vision(image, mime, settings)
+        candidate = reading.vision(image, mime, settings, data, number, result.calls)
     except reading.ReadError as exc:
         result.issues.append(str(exc))
         return result
@@ -221,6 +230,20 @@ def persist(session: Session, documents: list[Document], results: list[Result]) 
         if not usable:  # printed references missing or repeated: number the rows ourselves
             line.line_ref = f"R{index:04d}"
         session.add(line)
+    for page in results:
+        for call in page.calls:
+            session.add(
+                ModelCall(
+                    submission_id=documents[0].submission_id,
+                    document_id=page.document_id,
+                    page=page.page_number,
+                    model=call.model,
+                    outcome=call.outcome,
+                    seconds=call.seconds,
+                    prompt_tokens=call.prompt_tokens,
+                    output_tokens=call.output_tokens,
+                )
+            )
     session.flush()
     for document in documents:  # the lists loaded above are now out of date
         session.expire(document, ["fields"])

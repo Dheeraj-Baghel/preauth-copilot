@@ -13,7 +13,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import sleep
+from time import monotonic, sleep
 from typing import Annotated, Literal
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -120,37 +120,85 @@ def hosted_schema(node):
     return node
 
 
-def ask_with_retry(image: bytes, mime: str, settings: Settings) -> "PageCandidate":
+@dataclass(frozen=True)
+class ModelCall:
+    """One attempt to get a page read by the hosted model, for the call log."""
+
+    model: str
+    outcome: str  # "ok", "saved_answer", or the reason it failed
+    seconds: float
+    prompt_tokens: int | None = None
+    output_tokens: int | None = None
+
+
+def ask_with_retry(
+    image: bytes, mime: str, settings: Settings, calls: list[ModelCall] | None = None
+) -> "PageCandidate":
     """Hosted models are sometimes busy: try again once, then try the fallback model."""
     models = [settings.gemini_model, settings.gemini_model]
     if settings.gemini_fallback_model:
         models.append(settings.gemini_fallback_model)
     for attempt, model in enumerate(models, start=1):
+        started = monotonic()
         try:
-            return ask_model(image, mime, settings.model_copy(update={"gemini_model": model}))
+            candidate, usage = ask_model(
+                image, mime, settings.model_copy(update={"gemini_model": model})
+            )
         except ReadError as exc:
             reason = str(exc)
+            if calls is not None:
+                calls.append(ModelCall(model, reason, round(monotonic() - started, 2)))
             busy = reason in {"gemini_unavailable", "gemini_incomplete_response"}
             if not (busy or reason.startswith("gemini_http_5")) or attempt == len(models):
                 raise
             sleep(2)
+        else:
+            if calls is not None:
+                calls.append(
+                    ModelCall(
+                        model,
+                        "ok",
+                        round(monotonic() - started, 2),
+                        usage.get("promptTokenCount"),
+                        usage.get("candidatesTokenCount"),
+                    )
+                )
+            return candidate
 
 
-def vision(image: bytes, mime: str, settings: Settings) -> PageCandidate:
+def answer_key(source: bytes, page: int, model: str) -> str:
+    """Names a saved answer by the uploaded file, the page, the prompt and the model, so
+    it is found again on any machine however the page image is rendered."""
+    digest = hashlib.sha256(source).hexdigest()
+    return hashlib.sha256(f"{digest}{page}{PROMPT}{model}".encode()).hexdigest()
+
+
+def vision(
+    image: bytes,
+    mime: str,
+    settings: Settings,
+    source: bytes | None = None,
+    page: int = 1,
+    calls: list[ModelCall] | None = None,
+) -> PageCandidate:
     """Ask the hosted model, or reuse its saved answer for the same page and prompt."""
     if settings.vision_cache_dir is None:
-        return ask_with_retry(image, mime, settings)
-    key = hashlib.sha256(image + PROMPT.encode() + settings.gemini_model.encode()).hexdigest()
+        return ask_with_retry(image, mime, settings, calls)
+    key = answer_key(source if source is not None else image, page, settings.gemini_model)
     path = settings.vision_cache_dir / f"{key}.json"
     if path.exists():
+        if calls is not None:
+            calls.append(ModelCall(settings.gemini_model, "saved_answer", 0.0))
         return PageCandidate.model_validate_json(path.read_text(encoding="utf-8"))
-    candidate = ask_with_retry(image, mime, settings)
+    if settings.vision_saved_answers_only:
+        raise ReadError("no_saved_answer")
+    candidate = ask_with_retry(image, mime, settings, calls)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(candidate.model_dump_json(), encoding="utf-8")
     return candidate
 
 
-def ask_model(image: bytes, mime: str, settings: Settings) -> PageCandidate:
+def ask_model(image: bytes, mime: str, settings: Settings) -> tuple[PageCandidate, dict]:
     model = settings.gemini_model.removeprefix("models/")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", model):
         raise ReadError("invalid_gemini_model")
@@ -200,7 +248,7 @@ def ask_model(image: bytes, mime: str, settings: Settings) -> PageCandidate:
             for part in candidate["content"]["parts"]
             if not part.get("thought")
         )
-        return PageCandidate.model_validate_json(text)
+        return PageCandidate.model_validate_json(text), data.get("usageMetadata") or {}
     except (KeyError, IndexError, TypeError, ValidationError):
         raise ReadError("gemini_invalid_response") from None
 

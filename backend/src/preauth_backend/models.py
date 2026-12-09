@@ -337,6 +337,26 @@ class Decision(Base):
         return paise_to_inr(self.approved_paise)
 
 
+class ModelCall(Base):
+    """One call to the hosted model: which model, how long, what came back. No page
+    content is stored here."""
+
+    __tablename__ = "model_calls"
+
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+    )
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    submission_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("submissions.id"), index=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id"))
+    page: Mapped[int] = mapped_column(Integer)
+    model: Mapped[str] = mapped_column(String(80))
+    outcome: Mapped[str] = mapped_column(String(60))
+    seconds: Mapped[float] = mapped_column(Float)
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+
+
 class AuditEvent(Base):
     """Append-only record of who did what to which record."""
 

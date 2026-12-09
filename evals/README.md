@@ -51,6 +51,22 @@ anything about real hospital documents. The hosted model was also unreliable on 
 one model timed out for minutes and returned quota errors, which is why a fallback model
 and a cache were added.
 
+## 2b. The same pipeline in CI, without the model
+
+```sh
+cd backend
+uv run --locked python ../evals/case_eval.py --offline --min-agree 8 PA-001 PA-005 PA-007 PA-014 PA-020 PA-027
+```
+
+`--offline` replays the model's saved answers for the six sample cases
+(`evals/fixtures/model_answers`, named by uploaded file, page, prompt and model) and never
+calls the network. Everything else is real: page rendering, Tesseract, matching, facts and
+the checks. CI runs this on every push. It fails if any stage proposes an amount different
+from the answer key or lands in an easier lane, or if fewer than 8 of the 12 stages match
+(10 match on the development Mac; the floor leaves room for OCR differences between
+machines). It guards the code around the model. It says nothing about how the model would
+read a new document, and a changed prompt needs fresh saved answers.
+
 ## 3. Reading only (live, manual)
 
 `reading_smoke.py` is the earlier three-page reading check from Phase 3.

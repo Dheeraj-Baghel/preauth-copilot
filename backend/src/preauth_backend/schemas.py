@@ -208,3 +208,9 @@ class Metrics(BaseModel):
     values_read: int
     values_confirmed_by_both_readers: int
     values_corrected_by_reviewer: int
+    model_calls: int
+    model_calls_failed: int
+    model_answers_reused: int
+    median_model_seconds: float | None
+    model_prompt_tokens: int
+    model_output_tokens: int
