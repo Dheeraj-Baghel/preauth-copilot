@@ -158,6 +158,8 @@ def inbox(
             policy_id=s.case.policy_id,
             document_count=len(s.documents),
             seconds_to_deadline=int((s.deadline_at - now).total_seconds()),
+            reasons=((s.summary or {}).get("checks") or {}).get("routing_reasons", []),
+            unconfirmed_facts=((s.summary or {}).get("checks") or {}).get("unconfirmed_facts", []),
         )
         for s in rows
     ]

@@ -49,7 +49,8 @@ class Facts:
     policy: dict | None = None
     problems: list[str] = field(default_factory=list)  # facts that could not be verified
     review_flags: list[str] = field(default_factory=list)  # priced, but needs a careful look
-    member_id: str | None = None
+    member: Member | None = None
+    hospital_id: str | None = None
 
 
 def parse_date(text: str | None) -> date | None:
@@ -157,8 +158,8 @@ def build(session: Session, submission: Submission, reference: Reference) -> Fac
         return value
 
     # Who is insured, from the insurer's record.
-    facts.member_id = member_id = need("member_id", *primary, "pre_auth_form")
-    member = session.get(Member, member_id.strip()) if member_id else None
+    member_id = need("member_id", *primary, "pre_auth_form")
+    facts.member = member = session.get(Member, member_id.strip()) if member_id else None
     if member_id and member is None:
         problems.append("member_not_found")
     policy_row = session.get(Policy, member.policy_id) if member else None
@@ -191,6 +192,8 @@ def build(session: Session, submission: Submission, reference: Reference) -> Fac
         )
         if hospital is None:
             problems.append("hospital_not_in_directory")
+        else:
+            facts.hospital_id = hospital["hospital_id"]
 
     if pre_auth:
         admission = parse_date(need("admission_at", "pre_auth_form"))

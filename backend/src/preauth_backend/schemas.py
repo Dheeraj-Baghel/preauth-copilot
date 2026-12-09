@@ -164,6 +164,8 @@ class InboxItem(SubmissionOut):
     policy_id: str | None
     document_count: int
     seconds_to_deadline: int
+    reasons: list[str]
+    unconfirmed_facts: list[str]
 
 
 class Inbox(BaseModel):
@@ -191,3 +193,18 @@ class AuditEventOut(Out):
     entity_type: str
     entity_id: str
     detail: dict | None
+
+
+class Metrics(BaseModel):
+    open: int
+    open_by_lane: dict[str, int]
+    open_past_deadline: int
+    decided: int
+    decided_within_deadline: int
+    approvals: int
+    approvals_at_recommended_amount: int
+    median_minutes_to_recommendation: float | None
+    median_minutes_to_decision: float | None
+    values_read: int
+    values_confirmed_by_both_readers: int
+    values_corrected_by_reviewer: int

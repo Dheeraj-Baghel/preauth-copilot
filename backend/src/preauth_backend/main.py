@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from . import __version__
-from .api import cases, policies
+from .api import cases, policies, system
 from .auth import DEV_ENVIRONMENTS
 from .config import get_settings
 
@@ -26,6 +26,7 @@ app = FastAPI(
 )
 app.include_router(cases.router)
 app.include_router(policies.router)
+app.include_router(system.router)
 
 
 @app.get("/health", tags=["system"])

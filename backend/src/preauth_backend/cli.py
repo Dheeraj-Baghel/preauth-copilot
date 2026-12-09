@@ -41,6 +41,52 @@ def seed(verify_policies: bool) -> None:
     print(f"added {users} users, {policies} policies and {members} members")
 
 
+def load_samples(case_ids: list[str]) -> None:
+    """Upload synthetic cases as a hospital desk would: pre-authorisation, then discharge."""
+    import hashlib
+    import json
+
+    from . import cases
+    from .config import REPO_ROOT
+    from .models import Stage
+    from .storage import get_storage
+    from .uploads import CheckedUpload
+
+    settings = get_settings()
+    with get_session_factory()() as session:
+        desk = session.scalar(select(User).where(User.role == Role.HOSPITAL_DESK))
+        if desk is None:
+            raise SystemExit("Run the seed command first.")
+        for case_id in case_ids:
+            roots = [REPO_ROOT / "data" / d / case_id for d in ("generated/cases", "samples")]
+            root = next((r for r in roots if (r / "truth.json").exists()), None)
+            if root is None:
+                raise SystemExit(f"No documents for {case_id}")
+            truth = json.loads((root / "truth.json").read_text(encoding="utf-8"))
+            case = None
+            for stage in (Stage.PRE_AUTH, Stage.DISCHARGE):
+                files = [
+                    CheckedUpload(
+                        name.split("/")[-1],
+                        "application/pdf",
+                        ".pdf",
+                        data := (root / name).read_bytes(),
+                        hashlib.sha256(data).hexdigest(),
+                    )
+                    for name, document in truth["documents"].items()
+                    if document["stage"] == stage.value
+                    and document["role"] == "hospital_submission"
+                ]
+                if case is None:
+                    case = cases.create_case(session, get_storage(), settings, stage, files, desk)
+                else:
+                    cases.create_submission(
+                        session, get_storage(), settings, case, stage, files, desk
+                    )
+            session.commit()
+            print(f"{case_id} uploaded as {case.ref}")
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     parser = argparse.ArgumentParser(prog="preauth_backend.cli")
@@ -53,12 +99,16 @@ def main() -> None:
         help="mark the seeded policy rules as confirmed (demo data only)",
     )
     commands.add_parser("worker", help="run the background worker")
+    samples = commands.add_parser("load-samples", help="upload synthetic cases for a demo")
+    samples.add_argument("case_ids", nargs="+", help="for example PA-001 PA-007")
     args = parser.parse_args()
 
     if args.command == "migrate":
         migrate()
     elif args.command == "seed":
         seed(args.verify_policies)
+    elif args.command == "load-samples":
+        load_samples(args.case_ids)
     else:
         from .worker import run_forever
 

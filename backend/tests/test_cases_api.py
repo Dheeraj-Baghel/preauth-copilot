@@ -157,3 +157,42 @@ def test_policies_are_listed_and_verified_by_a_person(client):
 
     detail = client.get("/policies/FIC-CORE", headers=OFFICER).json()
     assert detail["rules"]["coverage"]["clause"]
+
+
+def test_who_am_i_and_dev_user_list(client, settings):
+    assert client.get("/me", headers=ADMIN).json()["role"] == "ADMIN"
+    assert len(client.get("/dev/users").json()) == 4
+    settings.environment = "production"
+    assert client.get("/dev/users").status_code == 404
+
+
+def test_page_image_is_served_to_staff_only(client, new_case):
+    document = new_case()["submissions"][0]["documents"][0]
+    url = f"/documents/{document['id']}/pages/1"
+    # Page count is unknown until the worker has looked at the file; page 1 always exists.
+    response = client.get(url, headers=OFFICER)
+    assert response.status_code == 200 and response.content.startswith(b"\x89PNG")
+    assert client.get(url, headers=DESK).status_code == 403
+    assert client.get(f"/documents/{document['id']}/pages/2", headers=OFFICER).status_code == 404
+    assert client.get(f"/documents/{document['id']}/pages/0", headers=OFFICER).status_code == 404
+
+
+def test_metrics_count_decisions_against_the_deadline_and_the_recommendation(client, new_case):
+    first, second = new_case(), new_case()
+    new_case()
+    approve = {"action": "APPROVE", "approved_amount_inr": "1000.00"}
+    refer = {"action": "REFER_TO_CLAIMS_REVIEW", "note": "waiting period"}
+    client.post(
+        f"/submissions/{first['submissions'][0]['id']}/decision", json=approve, headers=OFFICER
+    )
+    client.post(
+        f"/submissions/{second['submissions'][0]['id']}/decision", json=refer, headers=OFFICER
+    )
+
+    assert client.get("/metrics", headers=DESK).status_code == 403
+    numbers = client.get("/metrics", headers=OFFICER).json()
+    assert numbers["open"] == 1 and numbers["open_by_lane"] == {"NOT_CHECKED": 1}
+    assert numbers["decided"] == 2 and numbers["decided_within_deadline"] == 2
+    assert numbers["approvals"] == 1 and numbers["approvals_at_recommended_amount"] == 0
+    assert numbers["open_past_deadline"] == 0
+    assert numbers["median_minutes_to_decision"] is not None

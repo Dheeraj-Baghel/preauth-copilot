@@ -42,7 +42,9 @@ def draft_reply(submission: Submission, result: dict | None, problems: list[str]
     if result is None:
         return (
             head + "We are reviewing your request and could not confirm the following from the "
-            "documents received: " + ", ".join(problems) + ". Please send clear copies of the "
+            "documents received: "
+            + ", ".join(p.replace("_", " ") for p in problems)
+            + ". Please send clear copies of the "
             "relevant pages so that we can complete the review."
         )
     if result["missing_documents"]:
@@ -113,6 +115,14 @@ def run(session: Session, submission: Submission, reference: Reference) -> dict:
     session.execute(delete(CheckResult).where(CheckResult.submission_id == submission.id))
     session.execute(delete(Deduction).where(Deduction.submission_id == submission.id))
     found = facts.build(session, submission, reference)
+    case = submission.case  # show who and where in the work list once we know
+    if found.member is not None:
+        case.member_id = found.member.member_id
+        case.patient_name = found.member.name
+        case.policy_id = found.member.policy_id
+        case.policy_number = found.member.policy_number
+    if found.hospital_id:
+        case.hospital_id = found.hospital_id
     result = None
     if found.claim is not None:
         try:
