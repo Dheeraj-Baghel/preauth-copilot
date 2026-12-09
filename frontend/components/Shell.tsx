@@ -1,0 +1,89 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useSyncExternalStore } from "react";
+import { STAFF, saveUser, savedUser, type User } from "@/lib/api";
+
+const ROLE: Record<string, string> = {
+  HOSPITAL_DESK: "Hospital desk",
+  MEDICAL_OFFICER: "Medical officer",
+  SUPERVISOR: "Supervisor",
+  ADMIN: "Admin",
+};
+
+function subscribe(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
+// The signed-in user, read from the browser. Null on the server and before sign-in.
+export function useUser(): User | null {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => window.localStorage.getItem("preauth.devUser"),
+    () => null,
+  );
+  return raw ? (JSON.parse(raw) as User) : null;
+}
+
+export function Shell({ children }: { children: React.ReactNode }) {
+  const user = useUser();
+  const router = useRouter();
+  const path = usePathname();
+
+  useEffect(() => {
+    if (!savedUser()) router.replace("/login");
+  }, [router]);
+
+  if (!user) return null;
+  const staff = STAFF.includes(user.role);
+  const links = staff
+    ? [
+        ["/", "Inbox"],
+        ["/upload", "New request"],
+        ["/policies", "Policies"],
+        ["/dashboard", "Dashboard"],
+      ]
+    : [["/upload", "New request"]];
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <header className="flex items-center gap-6 border-b border-slate-200 bg-white px-5 py-2.5">
+        <Link href={staff ? "/" : "/upload"} className="text-base font-semibold text-slate-900">
+          PreAuth Copilot
+        </Link>
+        <nav className="flex gap-1">
+          {links.map(([href, label]) => {
+            const active = href === "/" ? path === "/" || path.startsWith("/cases") : path.startsWith(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                className={`rounded px-3 py-1.5 ${active ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+              >
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="ml-auto flex items-center gap-3 text-slate-600">
+          <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Synthetic data</span>
+          <span>
+            {user.name} <span className="text-slate-400">· {ROLE[user.role]}</span>
+          </span>
+          <button
+            className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100"
+            onClick={() => {
+              saveUser(null);
+              router.replace("/login");
+            }}
+          >
+            Switch user
+          </button>
+        </div>
+      </header>
+      <main className="flex-1">{children}</main>
+    </div>
+  );
+}
