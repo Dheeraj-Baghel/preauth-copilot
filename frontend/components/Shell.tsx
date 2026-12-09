@@ -71,7 +71,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="ml-auto flex items-center gap-3 text-slate-600">
           <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900">Synthetic data</span>
           <span>
-            {user.name} <span className="text-slate-400">· {ROLE[user.role]}</span>
+            <span className="text-slate-400">Signed in as</span> {ROLE[user.role]}
           </span>
           <ThemeToggle />
           <button
