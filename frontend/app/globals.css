@@ -19,22 +19,22 @@
    right because the solid buttons it sits on become light. */
 .dark {
   color-scheme: dark;
-  /* A dark, muted forest-charcoal that sits with the green accents. */
-  --page: #0f1916; /* page background */
-  --ink: #e0e8e5;
+  /* A dark, muted teal-charcoal that sits with the green accents. */
+  --page: #0e1f26; /* page background */
+  --ink: #dfe8eb;
 
-  --color-white: #162420; /* cards and other surfaces */
-  --color-slate-50: #111d19; /* nested panels, table headings */
-  --color-slate-100: #1c2e29; /* hover and chips */
-  --color-slate-200: #243a33; /* borders */
-  --color-slate-300: #2f4a42; /* stronger borders, inputs */
-  --color-slate-400: #5f7a72;
-  --color-slate-500: #8fa69f;
-  --color-slate-600: #b0c2bc;
-  --color-slate-700: #c9d6d2;
-  --color-slate-800: #e0e8e5;
-  --color-slate-900: #eff4f2;
-  --color-slate-950: #f7faf9;
+  --color-white: #152c36; /* cards and other surfaces */
+  --color-slate-50: #10232b; /* nested panels, table headings */
+  --color-slate-100: #1b3743; /* hover and chips */
+  --color-slate-200: #214250; /* borders */
+  --color-slate-300: #2b5466; /* stronger borders, inputs */
+  --color-slate-400: #5c7f8d;
+  --color-slate-500: #8caab6;
+  --color-slate-600: #aec4cd;
+  --color-slate-700: #c8d7dd;
+  --color-slate-800: #dfe8eb;
+  --color-slate-900: #eef3f5;
+  --color-slate-950: #f6f9fa;
 
   --color-emerald-50: oklch(26.2% 0.051 172.552);
   --color-emerald-100: oklch(37.8% 0.077 168.94);

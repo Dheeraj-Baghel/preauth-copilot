@@ -11,13 +11,13 @@ function drawPage(dark: boolean, seed: number): HTMLCanvasElement {
   canvas.width = 256;
   canvas.height = 344;
   const c = canvas.getContext("2d")!;
-  const line = dark ? "#3f5f55" : "#cbd5e1";
-  c.fillStyle = dark ? "#1c2e29" : "#ffffff";
+  const line = dark ? "#3b6475" : "#cbd5e1";
+  c.fillStyle = dark ? "#1b3743" : "#ffffff";
   c.fillRect(0, 0, 256, 344);
-  c.strokeStyle = dark ? "#2f4a42" : "#d5dbe5";
+  c.strokeStyle = dark ? "#2b5466" : "#d5dbe5";
   c.lineWidth = 4;
   c.strokeRect(2, 2, 252, 340);
-  c.fillStyle = dark ? "#5f7a72" : "#94a3b8";
+  c.fillStyle = dark ? "#5c7f8d" : "#94a3b8";
   c.fillRect(24, 26, 120 + (seed % 3) * 20, 12);
   c.fillStyle = line;
   c.fillRect(24, 48, 80, 7);
