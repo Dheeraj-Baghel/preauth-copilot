@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from . import audit, jobs
+from . import audit, document_stages, jobs
 from .config import Settings
 from .models import (
     Case,
@@ -35,6 +35,35 @@ STATUS_AFTER = {
 
 def new_case_ref() -> str:
     return "C-" + uuid.uuid4().hex[:8].upper()
+
+
+def require_open(session: Session, case_id: uuid.UUID) -> None:
+    case = session.get(Case, case_id, populate_existing=True, with_for_update=True)
+    if case is None or case.removed_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Case not found")
+    if case.closed_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This case is closed")
+
+
+def end_case(session: Session, case: Case, actor: User, *, remove: bool = False) -> None:
+    session.refresh(case, with_for_update=True)
+    if case.removed_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Case not found")
+    if case.closed_at is not None and not remove:
+        return
+    now = utcnow()
+    case.closed_at = case.closed_at or now
+    if remove:
+        case.removed_at = now
+    audit.record(
+        session,
+        "case.removed" if remove else "case.closed",
+        "case",
+        case.id,
+        case_id=case.id,
+        actor=actor,
+    )
+    session.flush()
 
 
 def deadline_for(stage: Stage, received_at: datetime, settings: Settings) -> datetime:
@@ -90,6 +119,9 @@ def create_submission(
     *,
     new_case: bool = False,
 ) -> Submission:
+    if not new_case:
+        require_open(session, case.id)
+    document_stages.check_filenames(uploads, stage)
     received_at = utcnow()
     submission = Submission(
         id=uuid.uuid4(),
@@ -152,8 +184,10 @@ def add_documents(
 
     The submission is read again from the start. Its deadline does not move.
     """
+    require_open(session, submission.case_id)
     if submission.status in FINAL:
         raise HTTPException(status.HTTP_409_CONFLICT, "This submission is already decided")
+    document_stages.check_filenames(uploads, submission.stage)
     documents = _store_documents(storage, submission, uploads)
     session.add_all(documents)
     submission.status = SubmissionStatus.RECEIVED
@@ -178,6 +212,7 @@ def decide(session: Session, submission: Submission, data: DecisionIn, actor: Us
     machine is still processing or after it failed: the person is never blocked by it.
     There is no reject action; a refusal is referred to the Claims Review Committee.
     """
+    require_open(session, submission.case_id)
     if submission.status in FINAL:
         raise HTTPException(status.HTTP_409_CONFLICT, "This submission is already decided")
     decision = Decision(

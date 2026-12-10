@@ -18,7 +18,7 @@ StorageDep = Annotated[Storage, Depends(get_storage)]
 
 def get_case(case_id: uuid.UUID, session: SessionDep) -> Case:
     case = session.get(Case, case_id)
-    if case is None:
+    if case is None or case.removed_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Case not found")
     return case
 

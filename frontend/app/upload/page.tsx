@@ -6,6 +6,7 @@ import { api, STAFF, type CaseDetail } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import { ErrorNote } from "@/components/bits";
 import { Shell, useUser } from "@/components/Shell";
+import { UploadChecklist } from "@/components/UploadChecklist";
 
 function Upload() {
   const user = useUser();
@@ -35,15 +36,15 @@ function Upload() {
     <div className="mx-auto max-w-2xl p-5">
       <h1 className="text-xl font-semibold text-slate-900">New pre-authorisation request</h1>
       <p className="mt-1 text-slate-500">
-        Upload the request form, admission note, investigation reports and ID card. The one-hour
-        clock starts when the request is received. Discharge documents are added later from the
-        case screen.
+        Step 1 of 2 · The one-hour clock starts when this request is received.
       </p>
       <form onSubmit={send} className="mt-4 rounded-lg border border-slate-200 bg-white p-4">
+        <UploadChecklist stage="PRE_AUTH" />
         <label className="block font-medium text-slate-800">
           Documents (PDF, JPEG or PNG, up to 15 MB each)
           <input
             type="file"
+            disabled={busy}
             multiple
             accept="application/pdf,image/jpeg,image/png"
             onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
@@ -66,7 +67,7 @@ function Upload() {
             disabled={busy || files.length === 0}
             className="rounded bg-slate-900 px-4 py-2 font-medium text-white disabled:opacity-40"
           >
-            {busy ? "Sending…" : "Send request"}
+            {busy ? "Sending…" : "Send pre-authorisation"}
           </button>
           <ErrorNote message={error} />
         </div>

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from . import audit, checks, extraction, reading
 from .config import get_settings
-from .models import Document, ModelCall, Submission, SubmissionStatus, utcnow
+from .models import Case, Document, ModelCall, Submission, SubmissionStatus, utcnow
 from .reference import get_reference
 from .storage import Storage
 
@@ -38,7 +38,7 @@ def count_pages(document: Document, data: bytes) -> int | None:
 
 def process_submission(session: Session, storage: Storage, payload: dict) -> None:
     submission = session.get(Submission, uuid.UUID(payload["submission_id"]), with_for_update=True)
-    if submission is None or submission.status not in IN_PROGRESS:
+    if submission is None or submission.status not in IN_PROGRESS or submission.case.closed_at:
         return  # deleted, or a person already decided while this was queued
     submission.status = SubmissionStatus.PROCESSING
     documents = list(submission.documents)
@@ -78,7 +78,8 @@ def process_submission(session: Session, storage: Storage, payload: dict) -> Non
         """Save how far reading has got, so the case screen can follow along. Returns
         False if a person decided meanwhile, in which case reading stops."""
         session.refresh(submission, ["status"])
-        if submission.status not in IN_PROGRESS:
+        case = session.get(Case, submission.case_id, populate_existing=True)
+        if submission.status not in IN_PROGRESS or case.closed_at:
             session.rollback()
             return False
         submission.summary = {"progress": {**progress, "pages": list(progress["pages"])}}
@@ -122,7 +123,8 @@ def process_submission(session: Session, storage: Storage, payload: dict) -> Non
     progress["reading"] = None
 
     session.refresh(submission, ["status"], with_for_update=True)
-    if submission.status not in IN_PROGRESS:
+    case = session.get(Case, submission.case_id, populate_existing=True, with_for_update=True)
+    if submission.status not in IN_PROGRESS or case.closed_at:
         return
     session.refresh(submission, ["documents"])
     if {d.id for d in submission.documents} != set(counts):
@@ -168,7 +170,7 @@ def process_submission(session: Session, storage: Storage, payload: dict) -> Non
 def submission_failed(session: Session, payload: dict, error: str) -> None:
     """Processing gave up. The case stays in the inbox, marked for manual handling."""
     submission = session.get(Submission, uuid.UUID(payload["submission_id"]))
-    if submission is None or submission.status not in IN_PROGRESS:
+    if submission is None or submission.status not in IN_PROGRESS or submission.case.closed_at:
         return
     submission.status = SubmissionStatus.FAILED
     audit.record(
@@ -186,6 +188,9 @@ def recheck_submission(session: Session, storage: Storage, payload: dict) -> Non
     submission = session.get(Submission, uuid.UUID(payload["submission_id"]), with_for_update=True)
     if submission is None or submission.status in (*FINAL, *IN_PROGRESS):
         return  # decided, or being read again from scratch anyway
+    case = session.get(Case, submission.case_id, with_for_update=True)
+    if case.closed_at:
+        return
     if "reading" not in (submission.summary or {}):
         return
     checks.run(session, submission, get_reference(get_settings().reference_dir))

@@ -74,7 +74,12 @@ def page_image(
 ):
     """One page as an image, at the size the evidence boxes were measured on."""
     document = session.get(Document, document_id)
-    if document is None or number < 1 or number > (document.page_count or 1):
+    if (
+        document is None
+        or document.submission.case.removed_at is not None
+        or number < 1
+        or number > (document.page_count or 1)
+    ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Page not found")
     try:
         image, mime = reading.render(
@@ -99,7 +104,7 @@ def metrics(session: SessionDep, _: Staff):
         select(Submission).options(selectinload(Submission.decisions))
     ).all()
     now = utcnow()
-    open_ = [s for s in submissions if s.status not in FINAL]
+    open_ = [s for s in submissions if s.status not in FINAL and not s.case.closed_at]
     lanes: dict[str, int] = {}
     for s in open_:
         key = s.lane.value if s.lane else "NOT_CHECKED"

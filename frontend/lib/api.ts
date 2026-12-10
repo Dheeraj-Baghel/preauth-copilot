@@ -162,6 +162,7 @@ export interface CaseDetail {
   member_id: string | null;
   patient_name: string | null;
   hospital_id: string | null;
+  closed_at: string | null;
   submissions: Submission[];
 }
 
@@ -169,6 +170,7 @@ export interface InboxItem {
   id: string;
   case_id: string;
   case_ref: string;
+  case_closed_at: string | null;
   stage: Stage;
   status: SubmissionStatus;
   received_at: string;
@@ -284,6 +286,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     cache: "no-store",
   });
   if (!response.ok) await fail(response);
+  if (response.status === 204) return undefined as T;
   return response.json();
 }
 

@@ -13,7 +13,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import engine
+from . import document_stages, engine
 from .models import (
     BillLine,
     Document,
@@ -145,9 +145,19 @@ def build(session: Session, submission: Submission, reference: Reference) -> Fac
         .where(Submission.received_at <= submission.received_at)
         .order_by(Submission.received_at)
     ).all()
-    documents = [d for s in earlier for d in s.documents]
+    misplaced = [
+        d for d in submission.documents if document_stages.wrong_stage(d.doc_type, submission.stage)
+    ]
+    if misplaced:
+        problems.append("wrong_stage_documents")
+    documents = [
+        d
+        for s in earlier
+        for d in s.documents
+        if not document_stages.wrong_stage(d.doc_type, s.stage)
+    ]
     fields = _Fields(documents)
-    own = _Fields(list(submission.documents))
+    own = _Fields([d for d in submission.documents if d not in misplaced])
     primary = ("pre_auth_form",) if pre_auth else ("discharge_summary", "final_bill")
     bill_type = "pre_auth_form" if pre_auth else "final_bill"
 

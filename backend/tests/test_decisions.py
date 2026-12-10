@@ -76,7 +76,7 @@ def test_query_keeps_the_deadline_and_new_documents_requeue_the_submission(clien
 
     response = client.post(
         f"/submissions/{before['id']}/documents",
-        files=sample_files("discharge", limit=1),
+        files=[file for file in sample_files() if file[1][0] == "investigation_1.pdf"],
         headers=DESK,
     )
     assert response.status_code == 200, response.text

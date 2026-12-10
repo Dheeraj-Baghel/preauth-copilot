@@ -8,9 +8,12 @@ import { useApi, useNow } from "@/lib/useApi";
 import { Countdown, ErrorNote, LaneChip, StatusText } from "@/components/bits";
 import { Shell } from "@/components/Shell";
 
-const VIEWS = ["Open", "Decided", "All"] as const;
+const VIEWS = ["Open", "Decided", "Closed", "All"] as const;
 
 function why(item: InboxItem): string {
+  if (item.unconfirmed_facts.includes("wrong_stage_documents")) {
+    return "Documents uploaded to the wrong stage";
+  }
   if (item.unconfirmed_facts.length) {
     return "Confirm: " + item.unconfirmed_facts.map((f) => f.replace(/_/g, " ")).join(", ");
   }
@@ -23,8 +26,10 @@ function Inbox() {
   const { data, error } = useApi<{ total: number; items: InboxItem[] }>("/submissions?limit=200", 5000);
   const now = useNow();
   const all = data?.items ?? [];
-  const open = all.filter((i) => !FINAL.includes(i.status));
-  const items = view === "Open" ? open : view === "Decided" ? all.filter((i) => FINAL.includes(i.status)) : all;
+  const open = all.filter((i) => !i.case_closed_at && !FINAL.includes(i.status));
+  const items = view === "Open" ? open
+    : view === "Decided" ? all.filter((i) => !i.case_closed_at && FINAL.includes(i.status))
+    : view === "Closed" ? all.filter((i) => i.case_closed_at) : all;
   const late = open.filter((i) => new Date(i.deadline_at).getTime() < now).length;
 
   return (
@@ -67,7 +72,7 @@ function Inbox() {
             {items.map((item) => (
               <tr key={item.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
                 <td className="px-3 py-2">
-                  <Countdown deadline={item.deadline_at} now={now} stopped={FINAL.includes(item.status)} />
+                  <Countdown deadline={item.deadline_at} now={now} stopped={!!item.case_closed_at || FINAL.includes(item.status)} />
                 </td>
                 <td className="px-3 py-2">
                   <LaneChip lane={item.lane} />
@@ -90,7 +95,7 @@ function Inbox() {
                 <td className="px-3 py-2 text-right font-mono tabular-nums">{rupees(item.recommended_amount_inr)}</td>
                 <td className="max-w-xs px-3 py-2 text-slate-600">{why(item)}</td>
                 <td className="px-3 py-2">
-                  <StatusText status={item.status} />
+                  {item.case_closed_at ? "Case closed" : <StatusText status={item.status} />}
                 </td>
               </tr>
             ))}

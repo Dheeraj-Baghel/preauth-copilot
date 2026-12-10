@@ -186,6 +186,9 @@ class Case(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    removed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
     submissions: Mapped[list["Submission"]] = relationship(
         back_populates="case", order_by="Submission.received_at"
     )

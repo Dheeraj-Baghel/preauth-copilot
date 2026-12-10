@@ -3,7 +3,9 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
-from preauth_backend.models import Job, JobStatus
+from preauth_backend import reading
+from preauth_backend.models import AuditEvent, Job, JobStatus
+from preauth_backend.worker import run_once
 from tests.conftest import ADMIN, DESK, OFFICER, SAMPLE, sample_files
 
 
@@ -144,6 +146,75 @@ def test_roles(client, new_case):
 def test_dev_sign_in_is_refused_outside_local_and_test(client, settings):
     settings.environment = "production"
     assert client.get("/submissions", headers=OFFICER).status_code == 401
+
+
+def test_close_and_remove_case_keep_audit_and_block_changes(client, new_case, session_factory):
+    case = new_case()
+    path = f"/cases/{case['id']}"
+    submission_id = case["submissions"][0]["id"]
+    document_id = case["submissions"][0]["documents"][0]["id"]
+    assert client.post(path + "/close", headers=DESK).status_code == 403
+    assert client.delete(path, headers=ADMIN).status_code == 403
+    assert client.post(path + "/close").json()["closed_at"]
+    assert client.get(path).status_code == 200
+    assert client.get("/submissions").json()["items"][0]["case_closed_at"]
+    assert client.get("/metrics").json()["open"] == 0
+    assert (
+        client.post(
+            path + "/submissions", files=sample_files("discharge"), data={"stage": "DISCHARGE"}
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            f"/submissions/{submission_id}/decision",
+            json={"action": "APPROVE", "approved_amount_inr": "1000"},
+        ).status_code
+        == 409
+    )
+    assert client.delete(path).status_code == 204
+    assert client.get(path).status_code == 404
+    assert client.get(path + "/audit").status_code == 404
+    assert client.get(f"/documents/{document_id}/pages/1").status_code == 404
+    assert client.get(f"/documents/{document_id}/file").status_code == 404
+    assert client.get("/submissions").json()["total"] == 0
+    with session_factory() as session:
+        assert "case.closed" in session.scalars(select(AuditEvent.action)).all()
+        assert "case.removed" in session.scalars(select(AuditEvent.action)).all()
+
+
+def test_rejects_named_packets_uploaded_to_the_other_stage(client, new_case):
+    res = client.post("/cases", files=sample_files("discharge"))
+    assert res.status_code == 422
+    assert "Wrong documents for Pre-authorisation" in res.json()["detail"]
+    case = new_case()
+    res = client.post(
+        f"/cases/{case['id']}/submissions", files=sample_files(), data={"stage": "DISCHARGE"}
+    )
+    assert res.status_code == 422
+    assert "Wrong documents for Discharge" in res.json()["detail"]
+    assert client.get("/submissions").json()["total"] == 1
+
+
+def test_renamed_cached_discharge_page_is_still_wrong_for_pre_auth(
+    client, settings, session_factory, storage, tmp_path, monkeypatch
+):
+    data = (SAMPLE / "discharge" / "discharge_summary.pdf").read_bytes()
+    settings.synthetic_vision_enabled = True
+    settings.vision_saved_answers_only = True
+    settings.vision_cache_dir = tmp_path
+    key = reading.answer_key(data, 1, settings.gemini_model)
+    candidate = reading.PageCandidate(doc_type="discharge_summary", fields=[], bill_rows=[])
+    (tmp_path / f"{key}.json").write_text(candidate.model_dump_json())
+    monkeypatch.setattr(reading, "render", lambda *_: (b"image", "image/png"))
+    monkeypatch.setattr(reading, "ocr_page", lambda _: reading.OCR(10, 10, []))
+    response = client.post("/cases", files=[("files", ("scan.pdf", data, "application/pdf"))])
+    assert response.status_code == 201
+    assert run_once(session_factory, storage, "test-worker")
+    sub = client.get(f"/cases/{response.json()['id']}").json()["submissions"][0]
+    assert sub["summary"]["progress"]["pages"][0]["model"] == "saved_answer"
+    assert "wrong_stage_documents" in sub["summary"]["checks"]["unconfirmed_facts"]
+    assert sub["recommended_amount_inr"] is None
 
 
 def test_policies_are_listed_and_verified_by_a_person(client):

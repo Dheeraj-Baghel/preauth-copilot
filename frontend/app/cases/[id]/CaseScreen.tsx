@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import {
   api,
@@ -17,6 +17,7 @@ import { useApi, useNow } from "@/lib/useApi";
 import { Card, Countdown, ErrorNote, LaneChip, StatusText } from "@/components/bits";
 import { PageImage, type Highlight } from "@/components/PageImage";
 import { useUser } from "@/components/Shell";
+import { UploadChecklist } from "@/components/UploadChecklist";
 import { DecisionPanel } from "./DecisionPanel";
 import { ProgressPanel } from "./ProgressPanel";
 
@@ -37,6 +38,7 @@ const FIELD: Record<string, string> = {
   home_medications: "Medicines on arrival",
 };
 const GATE = ["", "Documents and totals", "Eligibility", "Warnings", "Amount"];
+const DISCHARGE_DOCS = new Set(["discharge_summary", "final_bill"]);
 
 function label(name: string): string {
   const text = FIELD[name] ?? name.replace(/_/g, " ");
@@ -51,16 +53,20 @@ interface Focus {
 
 export function CaseScreen() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const wanted = useSearchParams().get("submission");
   const user = useUser();
   const now = useNow();
   // Refresh quickly while a request is being read, so its progress can be followed.
   const { data: found, error, reload } = useApi<CaseDetail>(`/cases/${id}`, (data) =>
-    data?.submissions.some((s) => s.status === "RECEIVED" || s.status === "PROCESSING") ? 700 : 4000,
+    !data?.closed_at && data?.submissions.some((s) => s.status === "RECEIVED" || s.status === "PROCESSING") ? 700 : 4000,
   );
   const { data: audit, reload: reloadAudit } = useApi<AuditEvent[]>(`/cases/${id}/audit`, 8000);
   const [chosen, setChosen] = useState<string | null>(null);
   const [focus, setFocus] = useState<Focus | null>(null);
+  const [addDischarge, setAddDischarge] = useState(false);
+  const [changingCase, setChangingCase] = useState(false);
+  const [caseError, setCaseError] = useState<string | null>(null);
 
   if (error && !found) return <div className="p-5"><ErrorNote message={error} /></div>;
   if (!found) return <div className="p-5 text-slate-400">Loading…</div>;
@@ -76,11 +82,33 @@ export function CaseScreen() {
       ? focus
       : { documentId: documents[0]?.id, page: 1, highlights: [] };
   const document = documents.find((d) => d.id === shown.documentId);
-  const canReview = !!user && REVIEWERS.includes(user.role);
+  const canManage = !!user && REVIEWERS.includes(user.role);
+  const closed = !!found.closed_at;
+  const canReview = canManage && !closed;
+  const wrongDocs = documents.filter((d) => d.doc_type && DOC[d.doc_type] &&
+    DISCHARGE_DOCS.has(d.doc_type) !== (submission.stage === "DISCHARGE"));
   const refresh = () => {
     reload();
     reloadAudit();
   };
+
+  async function endCase(remove: boolean) {
+    const question = remove
+      ? "Remove this case from the app? Its records and audit history will be kept."
+      : "Close this case? You can still view it in the Closed inbox tab, but cannot upload, edit or decide on it.";
+    if (!window.confirm(question)) return;
+    setChangingCase(true);
+    setCaseError(null);
+    try {
+      await api(`/cases/${id}${remove ? "" : "/close"}`, { method: remove ? "DELETE" : "POST" });
+      if (remove) router.replace("/inbox");
+      else refresh();
+    } catch (error) {
+      setCaseError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setChangingCase(false);
+    }
+  }
 
   function showLines(lines: EvidenceLine[] | undefined, tone: Highlight["tone"]) {
     const placed = (lines ?? []).filter((l) => l.bbox && l.page);
@@ -110,7 +138,7 @@ export function CaseScreen() {
             Policy {found.policy_number ?? "—"} ({found.policy_id ?? "—"}) · Hospital {found.hospital_id ?? "—"}
           </div>
         </div>
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
           {submissions.map((s) => (
             <button
               key={s.id}
@@ -124,14 +152,23 @@ export function CaseScreen() {
             >
               <span className="font-medium">{words(s.stage)}</span>
               <LaneChip lane={s.lane} />
-              <Countdown deadline={s.deadline_at} now={now} stopped={FINAL.includes(s.status)} />
+              <Countdown deadline={s.deadline_at} now={now} stopped={closed || FINAL.includes(s.status)} />
             </button>
           ))}
-          {!submissions.some((s) => s.stage === "DISCHARGE") && (
-            <AddDischarge caseId={found.id} onDone={refresh} />
+          {!closed && !submissions.some((s) => s.stage === "DISCHARGE") && (
+            <button type="button" aria-expanded={addDischarge} onClick={() => setAddDischarge(!addDischarge)} className="rounded border border-dashed border-slate-400 px-3 py-1.5 text-slate-700 hover:bg-slate-50">
+              {addDischarge ? "Cancel discharge upload" : "+ Add discharge documents"}
+            </button>
           )}
+          {canReview && <button disabled={changingCase} onClick={() => void endCase(false)} className="rounded border border-slate-300 px-3 py-1.5 text-slate-700">Close case</button>}
+          {canManage && <button disabled={changingCase} onClick={() => void endCase(true)} className="rounded border border-rose-300 px-3 py-1.5 text-rose-700">Remove case</button>}
         </div>
       </div>
+      {caseError && <div className="px-5 py-2"><ErrorNote message={caseError} /></div>}
+      {closed && <div className="border-b border-slate-200 bg-slate-50 px-5 py-2 text-slate-700">Case closed · Read-only</div>}
+      {!closed && addDischarge && !submissions.some((s) => s.stage === "DISCHARGE") && (
+        <AddDischarge caseId={found.id} onDone={(id) => { setAddDischarge(false); setChosen(id); refresh(); }} />
+      )}
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)]">
         {/* Documents */}
@@ -220,7 +257,14 @@ export function CaseScreen() {
         {/* Recommendation and decision */}
         <div className="flex min-h-0 flex-col gap-3 overflow-auto p-3">
           <ProgressPanel key={`progress-${submission.id}`} submission={submission} />
-          <Recommendation submission={submission} />
+          {wrongDocs.length > 0 && (
+            <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-amber-950">
+              <p className="font-semibold">Documents in the wrong stage</p>
+              <p>{wrongDocs.map((d) => DOC[d.doc_type!] ?? d.filename).join(", ")} belong in {submission.stage === "PRE_AUTH" ? "Discharge" : "Pre-authorisation"}. These files cannot be used to recommend an amount for this stage.</p>
+              <p className="mt-1">If this is a test upload, remove the mixed-up case and start again with the correct packet.</p>
+            </div>
+          )}
+          <Recommendation submission={submission} closed={closed} wrongStage={wrongDocs.length > 0} />
           <Card title="Checks">
             {submission.checks.length === 0 && <div className="text-slate-500">Not run yet.</div>}
             {[1, 2, 3, 4].map((gate) => {
@@ -425,14 +469,15 @@ function Charges({ submission, onShow }: { submission: Submission; onShow: (line
   );
 }
 
-function Recommendation({ submission }: { submission: Submission }) {
+function Recommendation({ submission, closed, wrongStage }: { submission: Submission; closed: boolean; wrongStage: boolean }) {
   const checks = submission.summary?.checks;
   const waiting = submission.status === "RECEIVED" || submission.status === "PROCESSING";
   return (
-    <Card title="Recommendation" aside={<StatusText status={submission.status} />}>
-      {waiting && <div className="text-sky-700">The documents are being read. You can still decide now.</div>}
+    <Card title="Recommendation" aside={closed ? "Case closed" : <StatusText status={submission.status} />}>
+      {waiting && !closed && <div className="text-sky-700">The documents are being read. You can still decide now.</div>}
+      {wrongStage && <div className="text-amber-950">No amount proposed for these documents.</div>}
       {!waiting && !checks && <div className="text-slate-500">The checks have not run for this request. Review it by hand.</div>}
-      {checks && (
+      {checks && !wrongStage && (
         <>
           <div className="flex items-center gap-3">
             <LaneChip lane={checks.lane} />
@@ -445,8 +490,8 @@ function Recommendation({ submission }: { submission: Submission }) {
           {checks.unconfirmed_facts.length > 0 && (
             <div className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
               The checks did not run because these values are not confirmed:{" "}
-              <strong>{checks.unconfirmed_facts.map(label).join(", ")}</strong>. Confirm or fix them in the middle
-              column and the checks run again.
+              <strong>{checks.unconfirmed_facts.map(label).join(", ")}</strong>. Review any flagged fields in the middle column.
+              {checks.unconfirmed_facts.includes("bill_lines") && " Bill lines cannot be edited here. Compare them with the uploaded bill before deciding."}
             </div>
           )}
           <ul className="mt-2 list-inside list-disc text-slate-700">
@@ -461,25 +506,41 @@ function Recommendation({ submission }: { submission: Submission }) {
   );
 }
 
-function AddDischarge({ caseId, onDone }: { caseId: string; onDone: () => void }) {
+function AddDischarge({ caseId, onDone }: { caseId: string; onDone: (id: string) => void }) {
   const [error, setError] = useState<string | null>(null);
-  async function send(files: FileList | null) {
-    if (!files?.length) return;
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  async function send(event: React.FormEvent) {
+    event.preventDefault();
+    if (!files.length || busy) return;
+    setBusy(true);
+    setError(null);
     const body = new FormData();
     body.append("stage", "DISCHARGE");
     Array.from(files).forEach((f) => body.append("files", f));
     try {
-      await api(`/cases/${caseId}/submissions`, { method: "POST", body });
-      setError(null);
-      onDone();
+      const uploaded = await api<{ id: string }>(`/cases/${caseId}/submissions`, { method: "POST", body });
+      onDone(uploaded.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
     }
   }
   return (
-    <label className="flex cursor-pointer items-center rounded border border-dashed border-slate-400 px-3 py-1.5 text-slate-600 hover:bg-slate-50" title={error ?? "Discharge summary and final bill"}>
-      {error ? "Upload failed, try again" : "+ Add discharge documents"}
-      <input type="file" multiple accept="application/pdf,image/jpeg,image/png" className="hidden" onChange={(e) => void send(e.target.files)} />
-    </label>
+    <form onSubmit={send} className="border-b border-slate-200 bg-white px-5 py-3">
+      <div className="max-w-2xl">
+        <UploadChecklist stage="DISCHARGE" />
+        <label className="block text-sm text-slate-700">
+          Step 2 of 2 · Discharge documents (synthetic files only)
+          <input type="file" multiple disabled={busy} accept="application/pdf,image/jpeg,image/png" className="mt-1 block w-full rounded border border-slate-300 p-2" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+        </label>
+        {files.length > 0 && <p className="mt-1 text-sm text-slate-600">Selected: {files.map((f) => f.name).join(", ")}</p>}
+        <button disabled={busy || !files.length} className="mt-2 rounded bg-slate-900 px-4 py-1.5 text-white disabled:opacity-40">
+          {busy ? "Sending…" : "Send discharge request"}
+        </button>
+        <ErrorNote message={error} />
+      </div>
+    </form>
   );
 }

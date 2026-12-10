@@ -159,6 +159,7 @@ class SubmissionDetail(SubmissionOut):
 
 class InboxItem(SubmissionOut):
     case_ref: str
+    case_closed_at: datetime | None
     patient_name: str | None
     hospital_id: str | None
     policy_id: str | None
@@ -182,6 +183,7 @@ class CaseOut(Out):
     patient_name: str | None
     hospital_id: str | None
     created_at: datetime
+    closed_at: datetime | None
     submissions: list[SubmissionDetail]
 
 
