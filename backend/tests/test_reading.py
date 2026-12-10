@@ -1,4 +1,6 @@
+import io
 import json
+import subprocess
 from urllib.error import HTTPError
 
 import pytest
@@ -216,6 +218,52 @@ def test_vision_http_error_exposes_only_status(monkeypatch, settings):
     monkeypatch.setattr(reading, "urlopen", fail)
     with pytest.raises(reading.ReadError, match="^gemini_http_429$"):
         reading.vision(b"demo", "image/png", settings)
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        (
+            b'{"error":{"message":"User location is not supported. private-token"}}',
+            "unsupported_location",
+        ),
+        (
+            b'{"error":{"details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo",'
+            b'"reason":"API_KEY_INVALID","metadata":{"value":"private-token"}}]}}',
+            "invalid_key",
+        ),
+        (b"not JSON: private-token", "unknown"),
+    ],
+)
+def test_gemini_logs_only_a_safe_error_category(monkeypatch, settings, caplog, body, reason):
+    settings.gemini_api_key = "private-key"
+
+    def fail(request, **_):
+        raise HTTPError(request.full_url, 400, "private-token", None, io.BytesIO(body))
+
+    monkeypatch.setattr(reading, "urlopen", fail)
+    with pytest.raises(reading.ReadError, match="^gemini_http_400$"):
+        reading.ask_model(b"private-document", "image/png", settings)
+    assert f"reason={reason}" in caplog.text
+    assert "private-" not in caplog.text
+
+
+@pytest.mark.parametrize("times_out", [True, False])
+def test_ocr_distinguishes_timeout_from_exit_error(monkeypatch, caplog, times_out):
+    def fail(args, *, timeout, env, **_):
+        assert args[0] == "tesseract"
+        assert timeout == 30
+        assert env["OMP_THREAD_LIMIT"] == "1"
+        if times_out:
+            raise subprocess.TimeoutExpired(args, timeout, stderr=b"private-output")
+        raise subprocess.CalledProcessError(1, args, stderr=b"private-output")
+
+    monkeypatch.setattr(reading.subprocess, "run", fail)
+    reason = "tesseract_timeout" if times_out else "tesseract_failed"
+    with pytest.raises(reading.ReadError, match=f"^{reason}$"):
+        reading.ocr_page(b"page")
+    assert ("timed out" if times_out else "exit_code=1") in caplog.text
+    assert "private-output" not in caplog.text
 
 
 @pytest.mark.parametrize(("total", "status"), [("300.00", "matches"), ("350.00", "mismatch")])

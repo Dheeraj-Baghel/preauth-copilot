@@ -5,6 +5,8 @@ import csv
 import hashlib
 import io
 import json
+import logging
+import os
 import re
 import subprocess
 from collections import defaultdict
@@ -23,6 +25,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationEr
 from .config import Settings
 from .models import FieldStatus
 
+log = logging.getLogger("preauth.reading")
 DPI = 150
 # A value counts as corroborated when the model and OCR independently read the same
 # characters at the same place. That agreement is the evidence. OCR's own confidence is
@@ -200,6 +203,40 @@ def vision(
     return candidate
 
 
+def _gemini_error_reason(exc: HTTPError) -> str:
+    """Classify Google's error without ever returning upstream text or metadata."""
+    reasons = {
+        "API_KEY_INVALID": "invalid_key",
+        "API_KEY_EXPIRED": "expired_key",
+        "API_KEY_SERVICE_BLOCKED": "key_service_restricted",
+        "API_KEY_IP_ADDRESS_BLOCKED": "key_ip_restricted",
+        "SERVICE_DISABLED": "service_disabled",
+        "BILLING_DISABLED": "billing_disabled",
+    }
+    try:
+        if exc.fp is None:
+            return "unknown"
+        error = json.loads(exc.read(16_384)).get("error", {})
+        for detail in error.get("details", []):
+            if detail.get("@type") == "type.googleapis.com/google.rpc.ErrorInfo":
+                if reason := reasons.get(detail.get("reason")):
+                    return reason
+        message = error.get("message", "").casefold()
+    except (ValueError, TypeError, AttributeError, OSError):
+        return "unknown"
+
+    for text, reason in (
+        ("user location is not supported", "unsupported_location"),
+        ("api key not valid", "invalid_key"),
+        ("api key expired", "expired_key"),
+        ("responsejsonschema", "response_schema_rejected"),
+        ("response_json_schema", "response_schema_rejected"),
+    ):
+        if text in message:
+            return reason
+    return "unknown"
+
+
 def ask_model(image: bytes, mime: str, settings: Settings) -> tuple[PageCandidate, dict]:
     model = settings.gemini_model.removeprefix("models/")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", model):
@@ -236,6 +273,15 @@ def ask_model(image: bytes, mime: str, settings: Settings) -> tuple[PageCandidat
         with urlopen(request, timeout=40) as response:
             data = json.load(response)
     except HTTPError as exc:
+        try:
+            log.warning(
+                "gemini request failed status=%s model=%s reason=%s",
+                exc.code,
+                model,
+                _gemini_error_reason(exc),
+            )
+        finally:
+            exc.close()
         raise ReadError(f"gemini_http_{exc.code}") from None
     except (URLError, OSError):
         raise ReadError("gemini_unavailable") from None
@@ -255,17 +301,27 @@ def ask_model(image: bytes, mime: str, settings: Settings) -> tuple[PageCandidat
         raise ReadError("gemini_invalid_response") from None
 
 
-def run_tool(args: list[str], data: bytes | None = None) -> bytes:
+def run_tool(
+    args: list[str], data: bytes | None = None, *, timeout: int = 15, env: dict | None = None
+) -> bytes:
+    tool = args[0]
     try:
         return subprocess.run(
             args,
             input=data,
             capture_output=True,
             check=True,
-            timeout=15,
+            timeout=timeout,
+            env=env,
         ).stdout
-    except (OSError, subprocess.SubprocessError):
-        raise ReadError(f"{args[0]}_failed") from None
+    except subprocess.TimeoutExpired:
+        log.warning("document tool timed out tool=%s timeout_seconds=%s", tool, timeout)
+        raise ReadError(f"{tool}_timeout") from None
+    except subprocess.CalledProcessError as exc:
+        log.warning("document tool exited tool=%s exit_code=%s", tool, exc.returncode)
+    except OSError as exc:
+        log.warning("document tool could not start tool=%s errno=%s", tool, exc.errno)
+    raise ReadError(f"{tool}_failed") from None
 
 
 def render(data: bytes, mime: str, page: int) -> tuple[bytes, str]:
@@ -327,7 +383,14 @@ def parse_tsv(tsv: str) -> OCR:
 
 def ocr_page(image: bytes) -> OCR:
     # One text block keeps the cells of a bill row together in the TSV.
-    result = run_tool(["tesseract", "stdin", "stdout", "--psm", "6", "tsv"], image)
+    # Multiple OpenMP threads can be slower under a shared CPU quota. The worker already
+    # processes pages serially, so give Tesseract one thread and a separate timeout.
+    result = run_tool(
+        ["tesseract", "stdin", "stdout", "--psm", "6", "tsv"],
+        image,
+        timeout=30,
+        env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+    )
     try:
         return parse_tsv(result.decode("utf-8"))
     except (ValueError, KeyError, AttributeError):
