@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -24,10 +25,13 @@ class Settings(BaseSettings):
     auth_mode: str = "dev"
     auth_jwt_secret: str = ""
     auth_jwt_audience: str = "authenticated"
-    # Public demo: anyone may sign in as the demo account of a role, with no password.
-    # The sign-in is still a signed, expiring token. Needs AUTH_MODE=token.
+    # Synthetic demo accounts only. Configure distinct secrets on the server.
     demo_sign_in: bool = False
     demo_token_hours: int = 8
+    demo_officer_password: SecretStr = SecretStr("")
+    demo_supervisor_password: SecretStr = SecretStr("")
+    demo_admin_password: SecretStr = SecretStr("")
+    demo_desk_password: SecretStr = SecretStr("")
 
     # Logs as one JSON object per line (for a collector) instead of plain text.
     log_json: bool = False

@@ -6,13 +6,14 @@ Two ways to sign in:
   sign-in provider (Supabase Auth signs with the project's secret, HS256). The token
   proves the email address; the role comes from our own users table, never from the
   token. This is the mode to deploy with.
-  With DEMO_SIGN_IN on, our own API also issues such tokens for the four demo accounts,
-  so a public demo needs no passwords but still runs on real, expiring sign-ins.
+  With DEMO_SIGN_IN on, our API issues tokens only after verifying a demo password.
 - "dev": the X-Dev-User header names a seeded user. Only allowed when the app runs
   locally or under test; the app refuses to start with it anywhere else.
 """
 
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from hmac import compare_digest
 from typing import Annotated
 
 import jwt
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Session
 from .config import Settings, get_settings
 from .db import get_session
 from .models import Role, User
+from .seed import DEV_USERS
 
 DEV_ENVIRONMENTS = {"local", "test"}
 
@@ -36,6 +38,14 @@ def dev_auth_allowed(settings: Settings) -> bool:
 
 
 MIN_SECRET_LENGTH = 32
+DEMO_ISSUER = "preauth-demo-password-v1"
+DEMO_PASSWORD_SETTINGS = {
+    Role.MEDICAL_OFFICER: "demo_officer_password",
+    Role.SUPERVISOR: "demo_supervisor_password",
+    Role.ADMIN: "demo_admin_password",
+    Role.HOSPITAL_DESK: "demo_desk_password",
+}
+DEMO_ACCOUNTS = {email: role for email, _, role in DEV_USERS}
 
 
 def check_auth_settings(settings: Settings) -> None:
@@ -59,10 +69,20 @@ def sign_in_mode(settings: Settings) -> str:
     return "dev"
 
 
+def valid_demo_password(settings: Settings, email: str, password: str) -> bool:
+    """Verify a pre-provisioned demo login; the request never supplies its role."""
+    role = DEMO_ACCOUNTS.get(email)
+    setting = DEMO_PASSWORD_SETTINGS.get(role) if role is not None else None
+    expected = getattr(settings, setting).get_secret_value() if setting else ""
+    matches = compare_digest(sha256(password.encode()).digest(), sha256(expected.encode()).digest())
+    return matches and len(expected) >= 12
+
+
 def issue_demo_token(user: User, settings: Settings) -> tuple[str, datetime]:
     """A signed, expiring token for a demo account, checked like any other token."""
     expires = datetime.now(UTC) + timedelta(hours=settings.demo_token_hours)
     claims = {
+        "iss": DEMO_ISSUER,
         "sub": str(user.id),
         "email": user.email,
         "aud": settings.auth_jwt_audience,
@@ -84,6 +104,7 @@ def email_from_token(authorization: str | None, settings: Settings) -> str:
             settings.auth_jwt_secret,
             algorithms=["HS256"],  # fixed: a token cannot choose a weaker check
             audience=settings.auth_jwt_audience,
+            issuer=DEMO_ISSUER if settings.demo_sign_in else None,
             options={"require": ["exp", "aud", "email"]},
         )
     except jwt.PyJWTError:

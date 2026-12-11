@@ -1,7 +1,10 @@
 """Who am I, page images for the viewer, and the dashboard numbers."""
 
 import uuid
+from collections import deque
 from statistics import median
+from threading import Lock
+from time import monotonic
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -16,6 +19,7 @@ from ..auth import (
     issue_demo_token,
     require,
     sign_in_mode,
+    valid_demo_password,
 )
 from ..cases import FINAL
 from ..models import (
@@ -33,6 +37,8 @@ from .deps import SessionDep, SettingsDep, StorageDep
 
 router = APIRouter(tags=["system"])
 Staff = Annotated[User, Depends(require(*STAFF))]
+_login_attempts: deque[float] = deque()
+_login_lock = Lock()
 
 
 @router.get("/me", response_model=UserOut)
@@ -47,14 +53,22 @@ def sign_in_options(settings: SettingsDep):
 
 @router.post("/auth/demo", response_model=DemoSession)
 def demo_sign_in(data: DemoSignIn, session: SessionDep, settings: SettingsDep):
-    """Sign in as the demo account of a role. Only where the demo is switched on."""
+    """Exchange a pre-provisioned demo account's credentials for a signed session."""
     if sign_in_mode(settings) != "demo":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-    user = session.scalar(
-        select(User).where(User.role == data.role, User.is_active).order_by(User.created_at)
-    )
+    with _login_lock:
+        now = monotonic()
+        while _login_attempts and _login_attempts[0] <= now - 60:
+            _login_attempts.popleft()
+        if len(_login_attempts) >= 30:
+            raise HTTPException(429, "Too many sign-in attempts. Try again in a minute.")
+        _login_attempts.append(now)
+    email = data.email.strip().lower()
+    user = None
+    if valid_demo_password(settings, email, data.password):
+        user = session.scalar(select(User).where(User.email == email, User.is_active))
     if user is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No demo account for this role")
+        raise HTTPException(401, "Incorrect email or password")
     token, expires = issue_demo_token(user, settings)
     audit.record(session, "demo.signed_in", "user", user.id, actor=user)
     return DemoSession(token=token, expires_at=expires, user=UserOut.model_validate(user))

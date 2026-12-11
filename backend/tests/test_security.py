@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
+from pydantic import SecretStr
 
 from preauth_backend import observability, reading
 from preauth_backend.auth import check_auth_settings
@@ -229,21 +230,36 @@ def test_daily_limit_on_live_reading_spares_saved_answers(
 
 def test_demo_sign_in_issues_a_real_token_only_where_switched_on(client, token_mode):
     no_user = {"X-Dev-User": ""}
+    supervisor = {"email": "supervisor@example.test", "password": "fixture-supervisor"}
+    desk = {"email": "desk@example.test", "password": "fixture-hospital-desk"}
     assert client.get("/auth/options").json() == {"mode": "token"}
-    assert (
-        client.post("/auth/demo", json={"role": "SUPERVISOR"}, headers=no_user).status_code == 404
-    )
+    assert client.post("/auth/demo", json=supervisor, headers=no_user).status_code == 404
 
     token_mode.demo_sign_in = True
+    token_mode.demo_supervisor_password = SecretStr(supervisor["password"])
+    token_mode.demo_desk_password = SecretStr(desk["password"])
     assert client.get("/auth/options").json() == {"mode": "demo"}
-    session = client.post("/auth/demo", json={"role": "SUPERVISOR"}, headers=no_user).json()
+    session = client.post("/auth/demo", json=supervisor, headers=no_user).json()
     assert session["user"]["role"] == "SUPERVISOR"
     assert client.get("/me", headers=bearer(session["token"])).json()["role"] == "SUPERVISOR"
     assert client.get("/submissions", headers=bearer(session["token"])).status_code == 200
 
-    desk = client.post("/auth/demo", json={"role": "HOSPITAL_DESK"}, headers=no_user).json()
-    assert client.get("/submissions", headers=bearer(desk["token"])).status_code == 403
-    assert client.post("/auth/demo", json={"role": "OWNER"}, headers=no_user).status_code == 422
+    desk_session = client.post("/auth/demo", json={**desk, "role": "ADMIN"}).json()
+    assert desk_session["user"]["role"] == "HOSPITAL_DESK"
+    assert client.get("/submissions", headers=bearer(desk_session["token"])).status_code == 403
+    assert client.post("/auth/demo", json={"role": "SUPERVISOR"}).status_code == 422
+    assert client.get("/me", headers=bearer(token())).status_code == 401  # old role-only token
+    assert client.get("/dev/users").status_code == 404
+    for body in (
+        {**supervisor, "password": desk["password"]},
+        {**supervisor, "email": "unknown@example.test"},
+        {**supervisor, "email": "admin@example.test"},
+    ):
+        refused = client.post("/auth/demo", json=body)
+        assert (refused.status_code, refused.json()) == (
+            401,
+            {"detail": "Incorrect email or password"},
+        )
 
     claims = jwt.decode(session["token"], SECRET, algorithms=["HS256"], audience="authenticated")
     lifetime = datetime.fromtimestamp(claims["exp"], UTC) - datetime.now(UTC)
@@ -252,7 +268,12 @@ def test_demo_sign_in_issues_a_real_token_only_where_switched_on(client, token_m
 
 def test_demo_sign_in_is_off_in_development_mode_and_needs_token_mode(client):
     assert client.get("/auth/options").json() == {"mode": "dev"}
-    assert client.post("/auth/demo", json={"role": "ADMIN"}).status_code == 404
+    assert (
+        client.post(
+            "/auth/demo", json={"email": "admin@example.test", "password": "test"}
+        ).status_code
+        == 404
+    )
     with pytest.raises(RuntimeError):
         check_auth_settings(Settings(environment="local", auth_mode="dev", demo_sign_in=True))
 

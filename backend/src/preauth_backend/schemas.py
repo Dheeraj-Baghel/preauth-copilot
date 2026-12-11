@@ -223,7 +223,8 @@ class SignInOptions(BaseModel):
 
 
 class DemoSignIn(BaseModel):
-    role: Role
+    email: str = Field(min_length=1, max_length=254)
+    password: str = Field(min_length=1, max_length=256)
 
 
 class DemoSession(BaseModel):

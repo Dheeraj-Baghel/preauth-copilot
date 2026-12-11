@@ -159,8 +159,9 @@ Render builds the container from this repository using `render.yaml` and asks on
 database address and the model key; it makes up the signing secret itself. On start the
 container updates the database, adds the starting records and runs the worker beside the API.
 The free service sleeps after 15 minutes without visitors and takes about a minute to wake.
-The deployed demo signs people in by role with signed, expiring tokens and no password (see
-[docs/security.md](docs/security.md)), and caps pages sent to the hosted model per day.
+Before deploying the credential-based demo, set the four demo passwords in Render's environment.
+See [the demo account list](docs/security.md#sign-in). The server assigns the role and issues an
+expiring token only after verifying the credentials. Hosted model pages are capped per day.
 
 ## Roadmap
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { MotionConfig, motion, type Variants } from "motion/react";
 import { api, STAFF, saveUser, type DemoSession, type Role, type User } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
@@ -13,6 +13,7 @@ import { ThemeToggle } from "@/components/Theme";
 const ROLES: {
   role: Role;
   title: string;
+  email: string;
   line: string;
   can: string[];
   tile: string;
@@ -21,6 +22,7 @@ const ROLES: {
   {
     role: "MEDICAL_OFFICER",
     title: "Medical officer",
+    email: "officer@example.test",
     line: "I review cashless requests",
     can: ["See the inbox and every case", "Correct values, then approve, query or refer"],
     tile: "bg-emerald-100 text-emerald-800",
@@ -35,6 +37,7 @@ const ROLES: {
   {
     role: "SUPERVISOR",
     title: "Supervisor",
+    email: "supervisor@example.test",
     line: "I lead the review team",
     can: ["Everything a medical officer can do", "Confirm that policy rules match the wording"],
     tile: "bg-sky-100 text-sky-800",
@@ -50,6 +53,7 @@ const ROLES: {
   {
     role: "ADMIN",
     title: "Admin",
+    email: "admin@example.test",
     line: "I look after policies and rules",
     can: ["Confirm policy rules", "Read cases, but never decide a claim"],
     tile: "bg-amber-100 text-amber-800",
@@ -63,6 +67,7 @@ const ROLES: {
   {
     role: "HOSPITAL_DESK",
     title: "Hospital desk",
+    email: "desk@example.test",
     line: "I send requests for a hospital",
     can: ["Upload a patient's documents", "Cannot open the inbox or any case"],
     tile: "bg-rose-100 text-rose-800",
@@ -89,32 +94,46 @@ function home(user: User): string {
 export function SignIn() {
   const router = useRouter();
   const as = useSearchParams().get("as");
-  // How this installation signs people in: "dev" on a developer's machine, "demo" on the
-  // public demo (a signed, expiring token per role), "token" where a provider handles it.
+  // Local dev shortcuts are never available in the credential-based demo.
   const { data: options, error: optionsError } = useApi<{ mode: string }>("/auth/options");
   const mode = options?.mode;
   const { data: users, error: usersError } = useApi<User[]>(mode === "dev" ? "/dev/users" : null);
   const [entering, setEntering] = useState<Role | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
   const error = optionsError ?? usersError;
 
   async function enter(role: Role) {
     setEntering(role);
     setFailed(null);
     try {
-      if (mode === "demo") {
-        const session = await api<DemoSession>("/auth/demo", { method: "POST", body: JSON.stringify({ role }) });
-        saveUser(session.user, session.token, session.expires_at);
-        router.replace(home(session.user));
-      } else {
-        const user = users?.find((u) => u.role === role);
-        if (!user) throw new Error("No account for this role");
-        saveUser(user);
-        router.replace(home(user));
-      }
+      const user = users?.find((u) => u.role === role);
+      if (!user) throw new Error("No account for this role");
+      saveUser(user);
+      router.replace(home(user));
     } catch (e) {
       setFailed(e instanceof Error ? e.message : String(e));
       setEntering(null);
+    }
+  }
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (mode !== "demo" || signingIn) return;
+    setSigningIn(true);
+    setFailed(null);
+    try {
+      const session = await api<DemoSession>("/auth/demo", {
+        method: "POST", body: JSON.stringify({ email: email.trim(), password }),
+      });
+      setPassword("");
+      saveUser(session.user, session.token, session.expires_at);
+      router.replace(home(session.user));
+    } catch (e) {
+      setFailed(e instanceof Error ? e.message : "Sign-in failed. Please try again.");
+      setSigningIn(false);
     }
   }
 
@@ -169,15 +188,60 @@ export function SignIn() {
               Sign in
             </motion.p>
             <motion.h1 variants={ITEM} className="mt-2 text-4xl font-semibold tracking-tight text-slate-900 sm:text-5xl">
-              Are you a…
+              {mode === "dev" ? "Are you a…" : "Sign in to your workspace"}
             </motion.h1>
             <motion.p variants={ITEM} className="mt-3 max-w-xl text-base text-slate-600">
-              Choose how you work with cashless requests. What you can see and do depends on your role.
+              {mode === "dev"
+                ? "Choose a test role. These shortcuts only work in local development."
+                : "Use the credentials for your assigned account. Your role determines what you can see and do."}
             </motion.p>
 
-            <div className="mt-8 grid gap-4 sm:grid-cols-2">
+            {mode === "demo" && (
+              <motion.div variants={ITEM} className="mt-8 grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+              <form onSubmit={signIn} className="space-y-4 rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm sm:p-6">
+                <label className="block font-medium text-slate-900">
+                  Email address
+                  <input type="email" name="email" autoComplete="username" required maxLength={254} value={email}
+                    onChange={(e) => setEmail(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900" />
+                </label>
+                <label className="block font-medium text-slate-900">
+                  Password
+                  <input type="password" name="password" autoComplete="current-password" required maxLength={256} value={password}
+                    onChange={(e) => setPassword(e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900" />
+                </label>
+                <button type="submit" disabled={signingIn} className="w-full rounded-lg bg-slate-900 px-4 py-2.5 font-semibold text-white disabled:opacity-60">
+                  {signingIn ? "Signing in…" : "Sign in"}
+                </button>
+                <ErrorNote message={failed} />
+                <p className="text-sm text-slate-500">Demo access only. Ask the demo host for the password for your account.</p>
+              </form>
+              <aside aria-labelledby="demo-account-heading" className="rounded-2xl border border-slate-200 bg-white/70 p-5 sm:p-6">
+                <h2 id="demo-account-heading" className="font-semibold text-slate-900">Demo accounts</h2>
+                <p className="mt-1 text-sm text-slate-600">Use the matching email in the sign-in form. Your account already has a role.</p>
+                <ul className="mt-3 divide-y divide-slate-200">
+                  {ROLES.map((r) => (
+                    <li key={r.role} className="flex items-start gap-3 py-2.5">
+                      <span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${r.tile}`}>
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                          {r.icon}
+                        </svg>
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="font-medium text-slate-900">{r.title}</h3>
+                        <p className="break-all font-mono text-xs text-slate-700">{r.email}</p>
+                        <p className="mt-0.5 text-xs text-slate-600">{r.can.join(" · ")}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </aside>
+              </motion.div>
+            )}
+            {!mode && !error && <p role="status" className="mt-6 text-slate-500">Checking sign-in availability…</p>}
+
+            {mode === "dev" && <div className="mt-8 grid gap-4 sm:grid-cols-2">
               {ROLES.map((r) => {
-                const user = mode === "demo" || users?.some((u) => u.role === r.role);
+                const user = users?.some((u) => u.role === r.role);
                 const busy = entering === r.role;
                 return (
                   <motion.button
@@ -217,14 +281,14 @@ export function SignIn() {
                   </motion.button>
                 );
               })}
-            </div>
+            </div>}
 
             <motion.div variants={ITEM} className="mt-6 space-y-2">
               <ErrorNote
                 message={
                   error
                     ? `The sign-in service cannot be reached (${error}). It may be waking up; try again in a minute.`
-                    : failed
+                    : failed && mode === "dev"
                       ? `Sign-in did not work: ${failed}`
                       : mode === "token"
                         ? "Sign-in for this installation is handled by your organisation and is not set up here."
@@ -232,8 +296,7 @@ export function SignIn() {
                 }
               />
               <p className="max-w-2xl text-sm text-slate-500">
-                This is demo access: there is no password, and every case is made up. An insurer running this
-                for real would sign its own staff in with their work accounts.
+                Every case is fictional. An insurer running this for real would provision named staff accounts.
               </p>
             </motion.div>
           </motion.div>
