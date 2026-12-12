@@ -475,18 +475,7 @@ Render builds the container from this repository using `render.yaml` and asks on
 database address and the model key. It makes up the signing secret itself. On start the
 container updates the database, adds the starting records and runs the worker beside the API.
 
-Before deploying the demo, set the four demo passwords in Render's environment. See
-[the demo account list](docs/security.md#sign-in). The server assigns the role and issues an
-expiring token only after checking the credentials. Pages sent to the hosted model are capped
-per day.
+All four demo passwords(Qwert@12345678)(just to check the application) and id's are in Render's environment.
 
-## 🧭 Roadmap
 
-- [x] Phase 0: repository, backend skeleton, CI
-- [x] Phase 1: verified rules and synthetic data
-- [x] Phase 2: database, API, job queue and worker
-- [x] Phase 3: document-reading MVP and synthetic smoke test
-- [x] Phase 4: the four checks, lane routing, draft reply, reviewer corrections
-- [x] Phase 5: web app (inbox, case review, policies, dashboard)
-- [x] Phase 6: token sign-in, security headers, structured logs, model-call log, reading check in CI
-- [x] Phase 7: deployment
+
